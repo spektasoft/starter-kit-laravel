@@ -39,4 +39,17 @@ return [
     */
 
     'limit_per_minute' => env('API_LIMIT_PER_MINUTE', 5),
+
+    /*
+    |--------------------------------------------------------------------------
+    | MFA Login Challenge
+    |--------------------------------------------------------------------------
+    |
+    | The dedicated key must be generated independently from APP_KEY. The
+    | challenge lifetime is measured in seconds and defaults to five minutes.
+    |
+    */
+
+    'mfa_login_challenge_key' => env('MFA_LOGIN_CHALLENGE_KEY'),
+    'mfa_login_challenge_lifetime' => (int) env('MFA_LOGIN_CHALLENGE_LIFETIME', 300),
 ];

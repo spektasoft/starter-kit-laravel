@@ -5,12 +5,21 @@ namespace Tests\Feature\Http\Controllers\Api\V1;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Laravel\Fortify\Features;
+use Psr\Log\LoggerInterface;
 use Tests\TestCase;
 
 class LoginControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['api.mfa_login_challenge_key' => 'base64:'.base64_encode(str_repeat('m', 32))]);
+    }
 
     public function test_valid_credentials_return_token(): void
     {
@@ -111,6 +120,54 @@ class LoginControllerTest extends TestCase
             'two_factor',
         ]);
         $this->assertTrue($response['two_factor']);
+    }
+
+    public function test_mfa_login_fails_closed_when_challenge_signing_key_is_missing(): void
+    {
+        $logger = \Mockery::mock(LoggerInterface::class);
+        $logger->shouldReceive('error')
+            ->once()
+            ->with('API MFA challenge issuance failed.', [
+                'operation' => 'issue',
+                'category' => 'signing_configuration',
+            ]);
+        Log::swap($logger);
+        config(['api.mfa_login_challenge_key' => null]);
+        User::factory()->create([
+            'email' => 'mfa@example.com',
+            'password' => Hash::make('password'),
+            'two_factor_secret' => encrypt('some_secret'),
+            'two_factor_confirmed_at' => now(),
+        ]);
+
+        $this->postJson(route('api.v1.login'), [
+            'email' => 'mfa@example.com',
+            'password' => 'password',
+            'device_name' => 'Test Device',
+        ])->assertStatus(500)->assertExactJson([
+            'errors' => ['An unexpected error occurred.'],
+        ]);
+
+        $this->assertDatabaseCount('mfa_login_challenges', 0);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_password_only_login_works_without_challenge_signing_key(): void
+    {
+        config(['api.mfa_login_challenge_key' => null]);
+        User::factory()->create([
+            'email' => 'password-only@example.com',
+            'password' => Hash::make('password'),
+        ]);
+
+        $response = $this->postJson(route('api.v1.login'), [
+            'email' => 'password-only@example.com',
+            'password' => 'password',
+            'device_name' => 'Test Device',
+        ]);
+
+        $response->assertSuccessful();
+        $response->assertJsonStructure(['token']);
     }
 
     public function test_valid_credentials_with_2fa_enabled_but_not_confirmed_returns_token_if_confirmation_not_required(): void
