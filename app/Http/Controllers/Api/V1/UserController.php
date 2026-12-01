@@ -30,7 +30,7 @@ class UserController extends Controller
      */
     public function index()
     {
-        $this->authorizeTokenOrPolicy('read', 'viewAny', User::class);
+        $this->authorizeTokenAndPolicy('read', 'viewAny', User::class);
 
         // New format: sort=column:direction (e.g. "id:asc", "name:desc").
         // Legacy format: tableSortColumn + tableSortDirection are still supported.
@@ -65,14 +65,14 @@ class UserController extends Controller
 
     public function show(User $user): UserData
     {
-        $this->authorizeTokenOrPolicy('read', 'view', $user);
+        $this->authorizeTokenAndPolicy('read', 'view', $user);
 
         return UserData::from($user);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $this->authorizeTokenOrPolicy('create', 'create', User::class);
+        $this->authorizeTokenAndPolicy('create', 'create', User::class);
 
         $request = $this->normalizeRequest($request);
 
@@ -101,7 +101,7 @@ class UserController extends Controller
 
     public function update(User $user, Request $request): JsonResponse
     {
-        $this->authorizeTokenOrPolicy('update', 'update', $user);
+        $this->authorizeTokenAndPolicy('update', 'update', $user);
 
         $request = $this->normalizeRequest($request);
 
@@ -139,7 +139,7 @@ class UserController extends Controller
 
     public function destroy(User $user): JsonResponse
     {
-        $this->authorizeTokenOrPolicy('delete', 'delete', $user);
+        $this->authorizeTokenAndPolicy('delete', 'delete', $user);
 
         try {
             $user->deleteOrFail();

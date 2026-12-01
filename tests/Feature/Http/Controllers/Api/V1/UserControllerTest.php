@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\Http\Controllers\Api\V1;
 
+use App\Models\Page;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Policies\UserPolicyTest;
 use Tests\TestCase;
 
@@ -309,6 +314,169 @@ class UserControllerTest extends TestCase
         $response->assertStatus(JsonResponse::HTTP_OK);
         $response->assertJson(['message' => 'User deleted successfully!']);
         $this->assertDatabaseMissing('users', ['id' => $targetedUser->id]);
+    }
+
+    public function test_first_party_sessions_with_policy_permission_can_use_all_user_operations(): void
+    {
+        foreach ($this->userOperations() as $operation => $details) {
+            $actor = User::factory()->create();
+            $actor->givePermissionTo($details['permission']);
+            Auth::forgetGuards();
+            $this->actingAs($actor, 'web');
+
+            [$response] = $this->performUserOperation($operation);
+
+            $response->assertSuccessful();
+        }
+    }
+
+    public function test_first_party_sessions_without_policy_permission_cannot_use_user_operations(): void
+    {
+        foreach ($this->userOperations() as $operation => $details) {
+            $actor = User::factory()->create();
+            $this->assertFalse($actor->can($details['permission']));
+            $this->assertFalse(Gate::forUser($actor)->allows('viewAny', User::class));
+            Auth::forgetGuards();
+            $this->actingAs($actor, 'web');
+
+            [$response, $target, $email, $originalName] = $this->performUserOperation($operation);
+
+            $this->assertSame(JsonResponse::HTTP_FORBIDDEN, $response->getStatusCode(), $operation.': '.$response->content());
+            $this->assertDeniedOperationDidNotChangeData($operation, $target, $email, $originalName);
+        }
+    }
+
+    public function test_bearer_tokens_with_ability_and_policy_permission_can_use_all_user_operations(): void
+    {
+        foreach ($this->userOperations() as $operation => $details) {
+            $actor = User::factory()->create();
+            $actor->givePermissionTo($details['permission']);
+            $token = $actor->createToken('test-token', [$details['ability']])->plainTextToken;
+            Auth::forgetGuards();
+            $this->withHeaders(['Authorization' => 'Bearer '.$token]);
+
+            [$response] = $this->performUserOperation($operation);
+
+            $response->assertSuccessful();
+        }
+    }
+
+    public function test_wildcard_bearer_tokens_do_not_bypass_user_policies(): void
+    {
+        foreach ($this->userOperations() as $operation => $details) {
+            $actor = User::factory()->create();
+            $this->assertFalse($actor->can($details['permission']));
+            $token = $actor->createToken('test-token', ['*'])->plainTextToken;
+            Auth::forgetGuards();
+            $this->withHeaders(['Authorization' => 'Bearer '.$token]);
+
+            [$response, $target, $email, $originalName] = $this->performUserOperation($operation);
+
+            $response->assertForbidden();
+            $this->assertDeniedOperationDidNotChangeData($operation, $target, $email, $originalName);
+        }
+    }
+
+    public function test_bearer_tokens_need_the_operation_ability_even_with_policy_permission(): void
+    {
+        foreach ($this->userOperations() as $operation => $details) {
+            $actor = User::factory()->create();
+            $actor->givePermissionTo($details['permission']);
+            $token = $actor->createToken('test-token', [])->plainTextToken;
+            Auth::forgetGuards();
+            $this->withHeaders(['Authorization' => 'Bearer '.$token]);
+
+            [$response, $target, $email, $originalName] = $this->performUserOperation($operation);
+
+            $response->assertForbidden();
+            $this->assertDeniedOperationDidNotChangeData($operation, $target, $email, $originalName);
+        }
+    }
+
+    public function test_deleting_a_referenced_user_is_forbidden_with_permission_and_bearer_ability(): void
+    {
+        $actor = User::factory()->create();
+        $actor->givePermissionTo('delete_user');
+        $token = $actor->createToken('test-token', ['delete'])->plainTextToken;
+        $target = User::factory()->create();
+        $reference = Page::factory()->create(['creator_id' => $target->id]);
+        Auth::forgetGuards();
+
+        $response = $this->withHeaders(['Authorization' => 'Bearer '.$token])
+            ->deleteJson(route('api.v1.users.destroy', $target->id));
+
+        $response->assertForbidden();
+        $this->assertDatabaseHas('users', ['id' => $target->id]);
+        $this->assertDatabaseHas('pages', ['id' => $reference->id, 'creator_id' => $target->id]);
+    }
+
+    /**
+     * @return array{
+     *     list: array{ability: string, permission: string},
+     *     show: array{ability: string, permission: string},
+     *     create: array{ability: string, permission: string},
+     *     update: array{ability: string, permission: string},
+     *     delete: array{ability: string, permission: string}
+     * }
+     */
+    private function userOperations(): array
+    {
+        return [
+            'list' => ['ability' => 'read', 'permission' => 'view_any_user'],
+            'show' => ['ability' => 'read', 'permission' => 'view_user'],
+            'create' => ['ability' => 'create', 'permission' => 'create_user'],
+            'update' => ['ability' => 'update', 'permission' => 'update_user'],
+            'delete' => ['ability' => 'delete', 'permission' => 'delete_user'],
+        ];
+    }
+
+    /**
+     * @param  'list'|'show'|'create'|'update'|'delete'  $operation
+     * @return array{0: TestResponse<Response>, 1: ?User, 2: ?string, 3: ?string}
+     */
+    private function performUserOperation(string $operation): array
+    {
+        $target = match ($operation) {
+            'show', 'update', 'delete' => User::factory()->create(),
+            default => null,
+        };
+        $email = null;
+        $originalName = $target?->name;
+
+        $response = match ($operation) {
+            'list' => $this->getJson(route('api.v1.users.index')),
+            'show' => $this->getJson(route('api.v1.users.show', $target->id)),
+            'create' => $this->postJson(route('api.v1.users.store'), [
+                'name' => 'Created User',
+                'email' => $email = 'created-'.uniqid().'@example.com',
+                'password' => 'password',
+            ]),
+            'update' => $this->putJson(route('api.v1.users.update', $target->id), [
+                'name' => 'Updated User',
+            ]),
+            'delete' => $this->deleteJson(route('api.v1.users.destroy', $target->id)),
+        };
+
+        return [$response, $target, $email, $originalName];
+    }
+
+    /**
+     * @param  'list'|'show'|'create'|'update'|'delete'  $operation
+     */
+    private function assertDeniedOperationDidNotChangeData(string $operation, ?User $target, ?string $email, ?string $originalName): void
+    {
+        if ($operation === 'create') {
+            $this->assertDatabaseMissing('users', ['email' => $email]);
+        }
+
+        if ($operation === 'update') {
+            $target = $target ?? throw new \LogicException;
+            $this->assertSame($originalName, $target->fresh()?->name);
+        }
+
+        if ($operation === 'delete') {
+            $this->assertDatabaseHas('users', ['id' => $target?->id]);
+        }
     }
 
     public function test_current_user_permission_granted(): void

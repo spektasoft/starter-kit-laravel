@@ -2,56 +2,56 @@
 
 namespace App\Concerns;
 
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
-use Laravel\Sanctum\Contracts\HasAbilities;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\TransientToken;
 
 trait AuthorizesRequestsWithTokens
 {
     /**
-     * Authorize the current user's token for a given permission.
+     * Authorize the current user's token ability and policy permission.
      *
-     * Requires an authenticated user with a current access token.
+     * First-party sessions use policy authorization only. Persisted bearer tokens
+     * must have both the requested ability and the policy permission.
      *
-     * @return bool True if token exists and has the ability, false otherwise.
+     * @throws AuthorizationException If the credential or policy denies access.
      */
-    protected function checkTokenAbility(string $tokenPermission): bool
+    protected function authorizeTokenAndPolicy(string $tokenPermission, string $policyAbility, mixed $policyArguments = []): void
     {
-        // Use standard Laravel helper to get the authenticated user
-        $user = request()->user();
+        $user = Auth::guard('sanctum')->user();
 
-        /** @var HasAbilities|null */
-        $token = $user?->currentAccessToken();
+        if (! $user instanceof User) {
+            throw new AuthorizationException;
+        }
 
-        // Check if user exists, token exists, and token has the ability
-        return $user && $token && $user->tokenCan($tokenPermission);
+        $this->authorizeCredential($user->currentAccessToken(), $tokenPermission);
+
+        Gate::forUser($user)->authorize($policyAbility, $policyArguments);
     }
 
     /**
-     * Authorize the current user based on either token ability or policy.
+     * Authorize a first-party session credential or a persisted bearer token.
      *
-     * Authorization passes if the user's token has the specified ability
-     * OR if the user is authorized by the specified policy.
-     *
-     * @throws AuthorizationException If neither check passes.
+     * @throws AuthorizationException If the credential is absent, unknown, or lacks the ability.
      */
-    protected function authorizeTokenOrPolicy(string $tokenPermission, string $policyAbility, mixed $policyArguments = []): void
+    private function authorizeCredential(mixed $token, string $tokenPermission): void
     {
-        // Check token ability
-        $tokenAuthorized = $this->checkTokenAbility($tokenPermission);
-
-        // Check policy authorization
-        $user = request()->user();
-        $policyAuthorized = false;
-        if ($user) {
-            // Use Gate::allows to check policy without throwing an exception immediately
-            $policyAuthorized = Gate::forUser($user)->allows($policyAbility, $policyArguments);
+        if ($token instanceof TransientToken) {
+            // First-party sessions are authorized by their policy alone.
+            return;
         }
 
-        // If neither is authorized, throw an exception
-        if (! $tokenAuthorized && ! $policyAuthorized) {
-            // Throw a standard AuthorizationException
-            throw new AuthorizationException;
+        if ($token instanceof PersonalAccessToken) {
+            if (! $token->can($tokenPermission)) {
+                throw new AuthorizationException;
+            }
+
+            return;
         }
+
+        throw new AuthorizationException;
     }
 }
