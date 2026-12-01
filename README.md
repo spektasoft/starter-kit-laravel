@@ -102,9 +102,15 @@ To develop a universal app, follow the additional instructions below:
     ```
 
     ```
-    SANCTUM_STATEFUL_DOMAINS={CLIENT_IP_ADDRESS_URL}
-    # Separated with a comma (,)
-    # Example: http://192.168.1.1:8081,http://192.168.1.2:8081
+    SANCTUM_STATEFUL_DOMAINS={CLIENT_HOST_AND_PORT}
+    # Hosts only; separate multiple values with a comma.
+    # Example: 192.168.1.2:8081
+    ```
+
+    ```
+    CORS_ALLOWED_ORIGINS={CLIENT_ORIGIN}
+    # Full origins with a scheme; separate multiple values with a comma.
+    # Example: http://192.168.1.2:8081
     ```
 
     ```
@@ -113,8 +119,8 @@ To develop a universal app, follow the additional instructions below:
     ```
 
     ```
-    SESSION_DOMAIN={SERVER_IP_ADRESS}
-    # Example: 192.168.1.1 (without http)
+    SESSION_DOMAIN=null
+    # Keep the cookie host-only unless the app topology needs sibling subdomains to share it.
     ```
 
 1. Run the app:
