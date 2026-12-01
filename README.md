@@ -80,6 +80,8 @@ ULIDs are used as the default ID type.
     composer run dev
     ```
 
+Production disables the Artisan HTTP endpoints. Run maintenance from an authorized shell or deployment job. During an approved deployment, run `php artisan migrate --force` and `php artisan optimize`. Follow the setup steps above for initial provisioning. Run `php artisan seed:permissions` for approved permission updates. Regenerating `APP_KEY` on an existing deployment can make encrypted data unreadable and invalidate sessions.
+
 To develop a universal app, follow the additional instructions below:
 
 1. Make sure that your devices are connected to the same network.
