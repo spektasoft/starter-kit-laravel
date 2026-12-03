@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Backups\BackupDestinationSettings;
 use Spatie\Backup\Notifications\Notifiable;
 use Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification;
 use Spatie\Backup\Notifications\Notifications\BackupWasSuccessfulNotification;
@@ -11,7 +12,21 @@ use Spatie\Backup\Tasks\Cleanup\Strategies\DefaultStrategy;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 
+$backupS3Settings = [
+    'key' => env('BACKUP_S3_ACCESS_KEY'),
+    'secret' => env('BACKUP_S3_SECRET_KEY'),
+    'region' => env('BACKUP_S3_REGION', 'us-east-1'),
+    'bucket' => env('BACKUP_S3_BUCKET'),
+    'root' => env('BACKUP_S3_ROOT'),
+    'endpoint' => env('BACKUP_S3_ENDPOINT'),
+    'use_path_style_endpoint' => env('BACKUP_S3_USE_PATH_STYLE_ENDPOINT', false),
+];
+
+$backupDestinationDisks = BackupDestinationSettings::destinationDisks($backupS3Settings);
+
 return [
+
+    'schedule_timezone' => env('BACKUP_SCHEDULE_TIMEZONE', 'UTC'),
 
     'backup' => [
         /*
@@ -87,7 +102,7 @@ return [
              * For a complete list of available customization options, see https://github.com/spatie/db-dumper
              */
             'databases' => [
-                'mysql',
+                env('DB_CONNECTION', 'sqlite'),
             ],
         ],
 
@@ -158,11 +173,11 @@ return [
             'filename_prefix' => '',
 
             /*
-             * The disk names on which the backups will be stored.
+             * Always keep a local copy. Add the private S3 disk when its required settings are complete.
              */
-            'disks' => [
-                'local',
-            ],
+            'disks' => $backupDestinationDisks,
+
+            'continue_on_failure' => false,
         ],
 
         /*
@@ -265,10 +280,10 @@ return [
     'monitor_backups' => [
         [
             'name' => env('APP_NAME', 'laravel-backup'),
-            'disks' => ['local'],
+            'disks' => $backupDestinationDisks,
             'health_checks' => [
-                MaximumAgeInDays::class => 1,
-                MaximumStorageInMegabytes::class => 5000,
+                MaximumAgeInDays::class => 2,
+                MaximumStorageInMegabytes::class => env('BACKUP_MAX_STORAGE_MB', 5000),
             ],
         ],
 
@@ -333,7 +348,7 @@ return [
              * this amount of megabytes has been reached.
              * Set null for unlimited size.
              */
-            'delete_oldest_backups_when_using_more_megabytes_than' => 5000,
+            'delete_oldest_backups_when_using_more_megabytes_than' => env('BACKUP_MAX_STORAGE_MB', 5000),
         ],
 
         /*

@@ -21,3 +21,18 @@ Artisan::command('auth:prune-mfa-login-challenges', function () {
 })->purpose('Delete up to 500 expired MFA login challenges');
 
 Schedule::command('auth:prune-mfa-login-challenges')->hourly();
+
+$backupTimezoneConfig = config('backup.schedule_timezone', 'UTC');
+$backupTimezone = is_string($backupTimezoneConfig) ? $backupTimezoneConfig : 'UTC';
+
+Schedule::command('backup:run-protected --scheduled')
+    ->dailyAt('02:00')
+    ->timezone($backupTimezone)
+    ->onOneServer()
+    ->withoutOverlapping(360);
+
+Schedule::command('backup:monitor')
+    ->dailyAt('03:00')
+    ->timezone($backupTimezone)
+    ->onOneServer()
+    ->withoutOverlapping(120);

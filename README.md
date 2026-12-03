@@ -10,6 +10,14 @@ This starter kit is meant to be used with [Starter Kit WebView Android](https://
 
 ULIDs are used as the default ID type.
 
+## Backups
+
+Backups use the app's private local disk by default in every environment, including production. Production archives must be encrypted with `BACKUP_ARCHIVE_PASSWORD`. Local archives remain on the app host, so configure the optional S3 destination for off-site recovery.
+
+To enable off-site copies, set `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_S3_BUCKET`, and `BACKUP_S3_ROOT`; `BACKUP_S3_REGION` defaults to `us-east-1` and does not enable S3 by itself. Partial S3 settings fail preflight with the missing values. When enabled, each backup writes locally first and then to private S3. If the S3 write fails, the command fails, the local archive remains, scheduled retention does not run, and `deploy.sh` stops before maintenance mode.
+
+Find local archives under `storage/app/private/{APP_NAME}/`. For S3 archives, use an authorized recovery identity to list and download objects under the configured bucket and prefix. See the [backup runbook](docs/operations/backups.md) for setup, scheduler, retrieval, and restore steps.
+
 ## Local Development
 
 1. Download this repository and extract it anywhere in your local environment.

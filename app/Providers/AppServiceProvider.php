@@ -11,6 +11,7 @@ use App\Models\FailedImportRow;
 use App\Models\Import;
 use App\Services\AhcJwtService;
 use App\Services\DeviceService;
+use App\Support\Backups\BackupCommandGuard;
 use Exception;
 use Filament\Actions\Exports\Models\Export as FilamentExport;
 use Filament\Actions\Imports\Models\FailedImportRow as FilamentFailedImportRow;
@@ -23,7 +24,10 @@ use Filament\Support\Facades\FilamentView;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Filament\View\PanelsIconAlias;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
@@ -58,6 +62,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->app->singleton(BackupCommandGuard::class);
+        Event::listen(CommandStarting::class, fn (CommandStarting $event) => app(BackupCommandGuard::class)->commandStarting($event));
+        Event::listen(CommandFinished::class, fn (CommandFinished $event) => app(BackupCommandGuard::class)->commandFinished($event));
+
         DatabaseNotifications::trigger('filament.notifications.database-notifications-trigger');
         FilamentColor::register([
             'primary' => Color::Vermilion,

@@ -18,7 +18,7 @@ elif [[ "$zip_file" != *.zip ]]; then
 fi
 
 echo "Running backup..."
-php artisan backup:run || {
+php artisan backup:run-protected || {
     echo "Backup failed. Aborting."
     exit 1
 }
