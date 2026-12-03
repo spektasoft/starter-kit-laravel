@@ -80,9 +80,9 @@ class AdminPanelProvider extends PanelProvider
                 SetLocaleFromQueryAndSession::class,
             ])
             ->authMiddleware([
-                EnsureEmailIsVerifiedWithFortify::class,
                 Authenticate::class,
-            ])
+                EnsureEmailIsVerifiedWithFortify::class,
+            ], isPersistent: true)
             ->databaseNotifications(livewireComponent: DatabaseNotifications::class)
             ->navigationGroups([
                 NavigationGroup::make()

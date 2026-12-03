@@ -38,6 +38,23 @@ class UserResourceTest extends UserResourceTestCase
         Livewire::test(ListUsers::class)->assertTableColumnDoesNotExist('profile_photo_media_id');
     }
 
+    public function test_editing_email_clears_verification_even_with_a_submitted_timestamp(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::test(EditUser::class, ['record' => $user->id])
+            ->fillForm([
+                'email' => 'replacement@example.com',
+                'email_verified_at' => now()->addDay()->toDateTimeString(),
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $user->refresh();
+        $this->assertSame('replacement@example.com', $user->email);
+        $this->assertFalse($user->hasVerifiedEmail());
+    }
+
     public function test_editing_with_blank_password_preserves_the_existing_password(): void
     {
         $user = User::factory()->create();

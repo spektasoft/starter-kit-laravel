@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Panel;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -92,6 +93,22 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
     use Notifiable;
     use SuperUserAuthorizable;
     use TwoFactorAuthenticatable;
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getDirtyForUpdate(): array
+    {
+        $dirty = parent::getDirtyForUpdate();
+
+        if (array_key_exists('email', $dirty)) {
+            // Write null even when this instance was loaded before verification completed.
+            $this->email_verified_at = null;
+            $dirty['email_verified_at'] = null;
+        }
+
+        return $dirty;
+    }
 
     public static function auth(): ?User
     {
@@ -200,6 +217,23 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
     public function profilePhotoMedia(): BelongsTo
     {
         return $this->belongsTo(Media::class, 'profile_photo_media_id');
+    }
+
+    public function markEmailAsVerified(): bool
+    {
+        return $this->getConnection()->transaction(function (): bool {
+            $currentUser = $this->newQuery()->lockForUpdate()->find($this->id);
+
+            if ($currentUser === null || $currentUser->email !== $this->email) {
+                throw new AuthorizationException;
+            }
+
+            if ($currentUser->hasVerifiedEmail()) {
+                return false;
+            }
+
+            return parent::markEmailAsVerified();
+        });
     }
 
     /**

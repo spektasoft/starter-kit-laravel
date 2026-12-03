@@ -4,12 +4,15 @@ namespace Tests\Feature\Http\Controllers\Api\V1;
 
 use App\Models\Page;
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use Laravel\Fortify\Features;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Policies\UserPolicyTest;
@@ -55,10 +58,49 @@ class UserControllerTest extends TestCase
         ]);
     }
 
+    public function test_unverified_user_cannot_access_their_own_data_using_sanctum_token(): void
+    {
+        config(['fortify.features' => [Features::emailVerification()]]);
+
+        $user = User::factory()->unverified()->create();
+        $token = $user->createToken('test-token')->plainTextToken;
+
+        $this->withToken($token)->getJson(route('api.v1.user'))->assertForbidden();
+        $this->postJson(route('api.v1.logout'))->assertSuccessful();
+    }
+
     public function test_unauthenticated_user_cannot_access_their_own_data(): void
     {
         $response = $this->getJson(route('api.v1.user'));
         $response->assertUnauthorized();
+    }
+
+    public function test_unverified_session_cannot_manage_users_but_can_resend_verification(): void
+    {
+        config(['fortify.features' => [Features::emailVerification()]]);
+        Notification::fake();
+
+        $user = User::factory()->unverified()->create();
+        $user->givePermissionTo('view_any_user');
+        $this->actingAs($user);
+
+        $this->getJson(route('users.index'))->assertForbidden();
+        $this->getJson(route('api.v1.users.index'))->assertForbidden();
+        $this->get(route('profile.show'))->assertOk();
+        $this->postJson(route('api.v1.verification.send'))->assertSuccessful();
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_unverified_user_can_access_account_data_when_verification_is_disabled(): void
+    {
+        config(['fortify.features' => []]);
+
+        $user = User::factory()->unverified()->create();
+        $this->actingAs($user);
+
+        $this->getJson(route('user'))->assertSuccessful();
+        $this->getJson(route('api.v1.user'))->assertSuccessful();
+        $this->getJson(route('api.v1.users.index'))->assertForbidden();
     }
 
     public function test_return_users(): void
@@ -298,6 +340,23 @@ class UserControllerTest extends TestCase
         $this->assertEquals($freshUser->name, 'Existing User');
         $this->assertEquals($freshUser->email, 'testedit@example.com');
         $this->assertTrue(Hash::check('password', $freshUser->password));
+    }
+
+    public function test_changing_email_invalidates_verification_even_when_verification_is_disabled(): void
+    {
+        config(['fortify.features' => []]);
+
+        $user = User::factory()->create();
+        $user->givePermissionTo('update_user');
+        $target = User::factory()->create();
+        Sanctum::actingAs($user, ['update']);
+
+        $route = route('api.v1.users.update', ['user' => $target->id]);
+        $this->putJson($route, ['email' => $target->email])->assertAccepted();
+        $this->assertTrue($target->refresh()->hasVerifiedEmail());
+
+        $this->putJson($route, ['email' => 'replacement@example.com'])->assertAccepted();
+        $this->assertFalse($target->refresh()->hasVerifiedEmail());
     }
 
     public function test_update_user_password_only(): void

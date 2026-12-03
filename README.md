@@ -94,6 +94,12 @@ At rollout, deploy the new code to every API instance before revoking legacy tok
 
 Verify the rollout with disposable data. Confirm that a revoked bearer token returns `401`, a fresh login token can perform a policy-authorized read, and a login token returns `403` for a user-management write even when the user has the corresponding permission.
 
+## Email verification
+
+Email verification is enabled by default. Authenticated users must verify their email to access protected account APIs and the admin panel. API clients can request a verification email and sign out before verification. The web verification, profile email correction, and password recovery flows remain available.
+
+For an intentionally public application that permits authenticated access before verification, set `FORTIFY_ENABLE_EMAIL_VERIFICATION=false` and rebuild the configuration cache if used. Authentication and permission checks still apply. Email changes clear prior verification in either mode. When verification is re-enabled, accounts without a verification timestamp must verify their current email to regain protected access.
+
 ## Super User access
 
 Set `AUTH_SUPER_USER_IDS` to a comma-separated list of administrator ULIDs verified against the target database.

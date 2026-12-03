@@ -72,6 +72,53 @@ class VerifyEmailTest extends TestCase
         $response->assertRedirect(route('filament.admin.pages.dashboard', absolute: false).'?verified=1');
     }
 
+    public function test_email_change_requires_reverification_after_a_stale_edit(): void
+    {
+        if (! Features::enabled(Features::emailVerification())) {
+            $this->markTestSkipped('Email verification not enabled.');
+        }
+
+        $user = User::factory()->unverified()->create();
+        $editor = User::query()->findOrFail($user->id);
+        $oldLink = URL::temporarySignedRoute('verification.verify', now()->addHour(), [
+            'id' => $user->id,
+            'hash' => sha1($user->email),
+        ]);
+
+        $this->actingAs($user)->get($oldLink)->assertRedirect();
+        $this->assertTrue($user->refresh()->hasVerifiedEmail());
+
+        $editor->update(['email' => 'replacement@example.com']);
+
+        $this->actingAs($user->refresh())->get('/admin')->assertRedirect(route('verification.notice'));
+        $this->get($oldLink)->assertForbidden();
+
+        $newLink = URL::temporarySignedRoute('verification.verify', now()->addHour(), [
+            'id' => $user->id,
+            'hash' => sha1($user->email),
+        ]);
+        $this->get($newLink)->assertRedirect();
+        $this->get('/admin')->assertOk();
+    }
+
+    public function test_verification_rejects_an_address_changed_since_the_user_was_loaded(): void
+    {
+        if (! Features::enabled(Features::emailVerification())) {
+            $this->markTestSkipped('Email verification not enabled.');
+        }
+
+        $user = User::factory()->unverified()->create();
+        $link = URL::temporarySignedRoute('verification.verify', now()->addHour(), [
+            'id' => $user->id,
+            'hash' => sha1($user->email),
+        ]);
+
+        User::query()->findOrFail($user->id)->update(['email' => 'replacement@example.com']);
+
+        $this->actingAs($user)->get($link)->assertForbidden();
+        $this->assertFalse($user->refresh()->hasVerifiedEmail());
+    }
+
     public function test_email_can_not_verified_with_invalid_hash(): void
     {
         if (! Features::enabled(Features::emailVerification())) {

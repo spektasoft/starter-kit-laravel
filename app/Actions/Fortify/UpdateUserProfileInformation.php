@@ -60,7 +60,6 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
             'name' => $input['name'],
             'email' => $input['email'],
             $usernameField => $input[$usernameField],
-            'email_verified_at' => null,
         ])->save();
 
         if (Features::enabled(Features::emailVerification())) {
