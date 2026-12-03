@@ -77,7 +77,7 @@ class RegisterTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('filament.admin.pages.dashboard', absolute: false));
+        $response->assertRedirect(route('home', absolute: false));
     }
 
     public function test_name_and_email_fields_repopulate_on_validation_error(): void

@@ -96,7 +96,7 @@ Verify the rollout with disposable data. Confirm that a revoked bearer token ret
 
 ## Email verification
 
-Email verification is enabled by default. Authenticated users must verify their email to access protected account APIs and the admin panel. API clients can request a verification email and sign out before verification. The web verification, profile email correction, and password recovery flows remain available.
+Email verification is enabled by default. Authenticated users must verify their email to access protected account APIs. API clients can request a verification email and sign out before verification. The web verification, profile email correction, and password recovery flows remain available.
 
 For an intentionally public application that permits authenticated access before verification, set `FORTIFY_ENABLE_EMAIL_VERIFICATION=false` and rebuild the configuration cache if used. Authentication and permission checks still apply. Email changes clear prior verification in either mode. When verification is re-enabled, accounts without a verification timestamp must verify their current email to regain protected access.
 
@@ -107,6 +107,12 @@ Set `AUTH_SUPER_USER_IDS` to a comma-separated list of administrator ULIDs verif
 During cutover, use maintenance mode, remove the legacy `AUTH_SUPER_USERS` setting, and run `php artisan config:cache` if configuration is cached. Confirm administrator access before reopening the app.
 
 Add a verified ID to grant or restore access. Remove it to revoke access. Refresh cached configuration and verify the change. Recheck the allowlist after a restore, reseed, or environment change.
+
+## Admin panel access
+
+The admin panel requires a verified email, explicit admission, and a completed Fortify two-factor challenge in the current browser session. Admission comes from `AUTH_SUPER_USER_IDS` or an explicitly assigned, enabled Shield `panel_user` or `super_admin` role. Resource policies and permissions still govern panel actions. Keep email verification and Fortify two-factor enrollment confirmation enabled for panel administrators.
+
+To enroll, open the profile, enable two-factor authentication, confirm the authenticator code, and save the recovery codes. Sign out, sign back in, and complete the challenge before opening `/admin`. At sign-in, a recovery code can replace an authenticator code. Fortify replaces the used recovery code. A remembered sign-in requires a fresh challenge for panel access.
 
 ## Universal App
 

@@ -122,7 +122,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return $panel->getId() === 'admin' && (
+            $this->isSuperUser()
+            || (config('filament-shield.super_admin.enabled') && $this->hasRole(config()->string('filament-shield.super_admin.name'), 'web'))
+            || (config('filament-shield.panel_user.enabled') && $this->hasRole(config()->string('filament-shield.panel_user.name'), 'web'))
+        );
     }
 
     /**

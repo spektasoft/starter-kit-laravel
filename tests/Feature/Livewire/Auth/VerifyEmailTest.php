@@ -69,7 +69,7 @@ class VerifyEmailTest extends TestCase
         /** @var User */
         $freshUser = $user->fresh();
         $this->assertTrue($freshUser->hasVerifiedEmail());
-        $response->assertRedirect(route('filament.admin.pages.dashboard', absolute: false).'?verified=1');
+        $response->assertRedirect(route('home', absolute: false).'?verified=1');
     }
 
     public function test_email_change_requires_reverification_after_a_stale_edit(): void
@@ -79,6 +79,7 @@ class VerifyEmailTest extends TestCase
         }
 
         $user = User::factory()->unverified()->create();
+        config(['auth.super_user_ids' => [$user->id]]);
         $editor = User::query()->findOrFail($user->id);
         $oldLink = URL::temporarySignedRoute('verification.verify', now()->addHour(), [
             'id' => $user->id,
@@ -98,7 +99,7 @@ class VerifyEmailTest extends TestCase
             'hash' => sha1($user->email),
         ]);
         $this->get($newLink)->assertRedirect();
-        $this->get('/admin')->assertOk();
+        $this->get('/admin')->assertRedirect(route('profile.show'));
     }
 
     public function test_verification_rejects_an_address_changed_since_the_user_was_loaded(): void
