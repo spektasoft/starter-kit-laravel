@@ -28,6 +28,16 @@ class AdminPanelTest extends TestCase
         $this->actingAs(User::factory()->create())->get('/admin')->assertForbidden();
     }
 
+    public function test_disabling_panel_access_restrictions_admits_signed_in_users_without_mfa(): void
+    {
+        config(['admin-panel.restrict_access' => false]);
+
+        $this->get('/admin')->assertRedirect('/login');
+
+        $this->actingAs(User::factory()->unverified()->create())->get('/admin')->assertOk();
+        $this->get('/admin/users')->assertForbidden();
+    }
+
     public function test_admitted_user_without_mfa_can_open_the_enrollment_flow(): void
     {
         $user = User::factory()->create();

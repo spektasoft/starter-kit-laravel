@@ -110,7 +110,9 @@ Add a verified ID to grant or restore access. Remove it to revoke access. Refres
 
 ## Admin panel access
 
-The admin panel requires a verified email, explicit admission, and a completed Fortify two-factor challenge in the current browser session. Admission comes from `AUTH_SUPER_USER_IDS` or an explicitly assigned, enabled Shield `panel_user` or `super_admin` role. Resource policies and permissions still govern panel actions. Keep email verification and Fortify two-factor enrollment confirmation enabled for panel administrators.
+By default, the admin panel requires a verified email, explicit admission, and a completed Fortify two-factor challenge in the current browser session. Admission comes from `AUTH_SUPER_USER_IDS` or an explicitly assigned, enabled Shield `panel_user` or `super_admin` role. Keep email verification and Fortify two-factor enrollment confirmation enabled for panel administrators when access restrictions are enabled.
+
+Set `ADMIN_PANEL_RESTRICT_ACCESS=false` (`admin-panel.restrict_access`) to let any signed-in user open the admin panel without panel-level admission, verified email, or MFA. Resource policies and permissions still govern panel actions. Fortify still challenges users who enabled two-factor authentication when they sign in.
 
 To enroll, open the profile, enable two-factor authentication, confirm the authenticator code, and save the recovery codes. Sign out, sign back in, and complete the challenge before opening `/admin`. At sign-in, a recovery code can replace an authenticator code. Fortify replaces the used recovery code. A remembered sign-in requires a fresh challenge for panel access.
 

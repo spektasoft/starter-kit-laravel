@@ -29,6 +29,10 @@ class EnsurePanelMultiFactorAuthentication
 
         abort_unless($user->canAccessPanel(Filament::getPanel('admin')), 403);
 
+        if (! config()->boolean('admin-panel.restrict_access')) {
+            return $next($request);
+        }
+
         if (! $user->hasVerifiedEmail()) {
             abort_if($request->expectsJson() || ! Features::enabled(Features::emailVerification()), 403);
 
