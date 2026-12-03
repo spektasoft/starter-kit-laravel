@@ -106,7 +106,11 @@ class TwoFactorChallengeController
                 }
 
                 try {
-                    $token = $user->createToken($deviceName, ['*'])->plainTextToken;
+                    $token = $user->createToken(
+                        $deviceName,
+                        ['read'],
+                        now()->addMinutes(config()->integer('api.login_token_lifetime')),
+                    )->plainTextToken;
                 } catch (Throwable) {
                     throw new MfaLoginChallengeTokenPersistenceException;
                 }

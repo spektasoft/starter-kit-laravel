@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Laravel\Fortify\Features;
 use Psr\Log\LoggerInterface;
+use Tests\Feature\Policies\UserPolicyTest;
 use Tests\TestCase;
 
 class LoginControllerTest extends TestCase
@@ -23,10 +24,12 @@ class LoginControllerTest extends TestCase
 
     public function test_valid_credentials_return_token(): void
     {
-        User::factory()->create([
+        UserPolicyTest::setUpPermissions();
+        $user = User::factory()->create([
             'email' => 'test@example.com',
             'password' => Hash::make('password'),
         ]);
+        $user->givePermissionTo('create_user');
 
         $response = $this->postJson(route('api.v1.login'), [
             'email' => 'test@example.com',
@@ -34,10 +37,25 @@ class LoginControllerTest extends TestCase
             'device_name' => 'Test Device',
         ]);
 
-        $response->assertStatus(200);
-        $response->assertJsonStructure([
-            'token',
-        ]);
+        $response->assertOk()->assertJsonStructure(['token']);
+        $token = $response->json('token');
+        $this->assertIsString($token);
+
+        $this->travel(23)->hours();
+        $this->withToken($token)
+            ->getJson(route('api.v1.user'))
+            ->assertOk();
+
+        $this->getJson(route('api.v1.users.index'))->assertForbidden();
+        $this->postJson(route('api.v1.users.store'), [
+            'name' => 'Created User',
+            'email' => 'created@example.com',
+            'password' => 'password',
+        ])->assertForbidden();
+
+        $this->travel(2)->hours();
+        $this->app['auth']->forgetGuards();
+        $this->getJson(route('api.v1.user'))->assertUnauthorized();
     }
 
     public function test_invalid_credentials_return_error(): void

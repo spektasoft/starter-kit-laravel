@@ -61,7 +61,11 @@ class LoginController
             }
 
             // If no 2FA challenge is required, create and return the token
-            $token = $user->createToken($device_name, ['*'])->plainTextToken;
+            $token = $user->createToken(
+                $device_name,
+                ['read'],
+                now()->addMinutes(config()->integer('api.login_token_lifetime')),
+            )->plainTextToken;
 
             return response()->json([
                 'token' => $token,

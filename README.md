@@ -82,6 +82,18 @@ Find local archives under `storage/app/private/{APP_NAME}/`. For S3 archives, us
 
 Production disables the Artisan HTTP endpoints. Run maintenance from an authorized shell or deployment job. During an approved deployment, run `php artisan migrate --force` and `php artisan optimize`. Run `php artisan seed:permissions` for approved permission updates. Regenerating `APP_KEY` on an existing deployment can make encrypted data unreadable and invalidate sessions.
 
+## API login tokens
+
+Password login and successful MFA login issue Sanctum bearer tokens with the `read` ability. A token can read user resources only where the authenticated user passes the applicable policy. It can also use the authenticated account endpoints for the current user, permission checks, verification notifications, and logout. User-management writes require an explicitly scoped token from the API token manager and the corresponding user permission.
+
+Login tokens expire 24 hours after issuance by default. Set `API_LOGIN_TOKEN_LIFETIME` to a positive number of minutes to change the lifetime for newly issued login tokens. Values below one minute are treated as one minute. After expiry, clients must sign in again. An existing Sanctum-wide expiry may shorten this lifetime.
+
+### Revoking legacy wildcard tokens
+
+At rollout, deploy the new code to every API instance before revoking legacy tokens. Inspect the `abilities` array for each existing Sanctum personal access token and revoke every token that contains `*` by deleting its row from `personal_access_tokens`. Preserve tokens whose ability lists lack `*`. Coordinate reauthentication with affected clients and issue explicitly scoped replacements for integrations that need write access.
+
+Verify the rollout with disposable data. Confirm that a revoked bearer token returns `401`, a fresh login token can perform a policy-authorized read, and a login token returns `403` for a user-management write even when the user has the corresponding permission.
+
 ## Super User access
 
 Set `AUTH_SUPER_USER_IDS` to a comma-separated list of administrator ULIDs verified against the target database.

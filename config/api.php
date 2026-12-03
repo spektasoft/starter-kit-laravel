@@ -40,6 +40,8 @@ return [
 
     'limit_per_minute' => env('API_LIMIT_PER_MINUTE', 5),
 
+    'login_token_lifetime' => max(1, (int) env('API_LOGIN_TOKEN_LIFETIME', 1440)),
+
     /*
     |--------------------------------------------------------------------------
     | MFA Login Challenge

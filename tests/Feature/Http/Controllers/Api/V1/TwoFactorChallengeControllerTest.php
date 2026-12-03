@@ -17,6 +17,7 @@ use Laravel\Fortify\Fortify;
 use Laravel\Fortify\RecoveryCode;
 use PragmaRX\Google2FA\Google2FA;
 use Psr\Log\LoggerInterface;
+use Tests\Feature\Policies\UserPolicyTest;
 use Tests\TestCase;
 
 class TwoFactorChallengeControllerTest extends TestCase
@@ -290,10 +291,14 @@ class TwoFactorChallengeControllerTest extends TestCase
 
     public function test_successful_code_usage(): void
     {
+        config(['api.login_token_lifetime' => 2]);
+        UserPolicyTest::setUpPermissions();
+
         $loginId = $this->getTwoFactorAuthenticationLoginId();
         $challenge = app(MfaLoginChallengeService::class)->resolve($loginId);
         $this->assertNotNull($challenge);
         $user = User::query()->findOrFail($challenge->user_id);
+        $user->givePermissionTo('create_user');
 
         /** @var string */
         $secret = $user->two_factor_secret;
@@ -312,6 +317,23 @@ class TwoFactorChallengeControllerTest extends TestCase
 
         $response->assertStatus(JsonResponse::HTTP_OK);
         $response->assertExactJsonStructure(['token']);
+        $token = $response->json('token');
+        $this->assertIsString($token);
+
+        $this->travel(1)->minute();
+        $this->withToken($token)
+            ->getJson(route('api.v1.user'))
+            ->assertOk();
+
+        $this->postJson(route('api.v1.users.store'), [
+            'name' => 'Created User',
+            'email' => 'created@example.com',
+            'password' => 'password',
+        ])->assertForbidden();
+
+        $this->travel(2)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->getJson(route('api.v1.user'))->assertUnauthorized();
     }
 
     public function test_invalid_login_id(): void
