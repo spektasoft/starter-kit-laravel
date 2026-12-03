@@ -4,6 +4,7 @@ namespace Tests\Feature\Http\Controllers\Api\V1;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 
 class LogoutControllerTest extends TestCase
@@ -15,14 +16,15 @@ class LogoutControllerTest extends TestCase
         /** @var User */
         $user = User::factory()->create();
         $token = $user->createToken('test-token')->plainTextToken;
-        $this->assertEquals($user->tokens()->count(), 1);
+        $otherToken = $user->createToken('other-token')->plainTextToken;
 
-        $response = $this->withHeaders([
-            'Authorization' => 'Bearer '.$token,
-        ])->postJson(route('api.v1.logout'));
-        $response->assertSuccessful();
+        $this->withToken($token)->postJson(route('api.v1.logout'))->assertSuccessful();
 
-        $this->assertEquals($user->tokens()->count(), 0);
+        Auth::forgetGuards();
+        $this->getJson(route('api.v1.user'))->assertUnauthorized();
+
+        Auth::forgetGuards();
+        $this->withToken($otherToken)->getJson(route('api.v1.user'))->assertSuccessful();
     }
 
     public function test_logout_no_token(): void
@@ -36,6 +38,31 @@ class LogoutControllerTest extends TestCase
         $response->assertJson([
             'message' => 'Logged out successfully.',
         ]);
+    }
+
+    public function test_logout_invalidates_the_current_browser_session(): void
+    {
+        config(['sanctum.stateful' => ['localhost']]);
+
+        $user = User::factory()->create();
+        $guard = Auth::guard('web');
+        $sessionKey = $guard->getName();
+        $csrfToken = 'csrf-token-before-logout';
+
+        $this->withSession([
+            $sessionKey => $user->id,
+            '_token' => $csrfToken,
+            'session-data' => 'old value',
+        ])->postJson(route('api.v1.logout'), [], ['Origin' => 'http://localhost'])
+            ->assertSuccessful()
+            ->assertSessionMissing($sessionKey)
+            ->assertSessionMissing('session-data')
+            ->assertSessionHas('_token', fn (string $token): bool => $token !== $csrfToken);
+
+        Auth::forgetGuards();
+
+        $this->getJson(route('api.v1.user'), ['Origin' => 'http://localhost'])
+            ->assertUnauthorized();
     }
 
     public function test_logout_unauthorized(): void

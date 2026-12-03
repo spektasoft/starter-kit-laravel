@@ -129,7 +129,7 @@ class UserController extends Controller
             $dataToUpdate['password'] = Hash::make($password);
         }
         try {
-            $user->fill($dataToUpdate)->save();
+            $user->fill($dataToUpdate)->saveWithPasswordRevocation();
         } catch (Exception $e) {
             return response()->json(['message' => 'Failed to update user.'], JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
         }

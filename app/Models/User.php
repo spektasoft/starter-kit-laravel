@@ -23,6 +23,7 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Features as FortifyFeatures;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -238,6 +239,38 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
             }
 
             return parent::markEmailAsVerified();
+        });
+    }
+
+    public function saveWithPasswordRevocation(?string $currentSessionId = null): bool
+    {
+        if (! $this->isDirty('password')) {
+            return $this->save();
+        }
+
+        return $this->getConnection()->transaction(function () use ($currentSessionId): bool {
+            $this->setRememberToken(Str::random(60));
+
+            if (! $this->save()) {
+                return false;
+            }
+
+            $this->tokens()->delete();
+
+            if (config('session.driver') === 'database') {
+                $connection = config('session.connection');
+                $sessions = DB::connection(is_string($connection) ? $connection : null)
+                    ->table(config()->string('session.table'))
+                    ->where('user_id', $this->getAuthIdentifier());
+
+                if ($currentSessionId !== null) {
+                    $sessions->where('id', '!=', $currentSessionId);
+                }
+
+                $sessions->delete();
+            }
+
+            return true;
         });
     }
 

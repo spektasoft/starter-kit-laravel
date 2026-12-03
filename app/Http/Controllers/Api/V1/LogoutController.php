@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Exception;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,12 @@ class LogoutController extends Controller
             $token = $user->currentAccessToken();
             if ($token && $token instanceof PersonalAccessToken) {
                 $token->delete();
+            } elseif ($request->hasSession()) {
+                /** @var SessionGuard $guard */
+                $guard = Auth::guard('web');
+                $guard->logoutCurrentDevice();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
             }
 
             return response()->json([

@@ -94,6 +94,16 @@ At rollout, deploy the new code to every API instance before revoking legacy tok
 
 Verify the rollout with disposable data. Confirm that a revoked bearer token returns `401`, a fresh login token can perform a policy-authorized read, and a login token returns `403` for a user-management write even when the user has the corresponding permission.
 
+### Credential revocation
+
+`POST /api/v1/logout` revokes the bearer token used for the request. For first-party session authentication, it invalidates the current session, clears its remember-me cookie, and regenerates the CSRF token. Other devices and API tokens retain their access.
+
+Password recovery and administrator password changes through the API or panel revoke all personal access tokens, remember-me credentials, and database sessions for the affected account. An authenticated self-service password change also revokes those credentials and rotates the current session ID so the user can stay signed in. Use `SESSION_DRIVER=database` for immediate invalidation of other sessions. If you use another driver, provide an account-scoped session invalidation mechanism before relying on this guarantee. Reuse `User::saveWithPasswordRevocation()` for downstream password changes.
+
+The starter kit removes accounts by deleting the user. Existing tokens and sessions then fail authentication because the identity no longer exists. Role or permission removal takes effect on the next authorization check. The affected user keeps access to operations still allowed by their current permissions. If a downstream application adds account suspension, enforce it across session and bearer authentication and revoke stored credentials before the account can be reactivated.
+
+The Laravel scheduler runs `sanctum:prune-expired --hours=24` daily. Sanctum denies expired credentials immediately and the scheduled task removes rows that have been expired for more than 24 hours. Enable the application scheduler and use `php artisan schedule:list` to confirm the pruning entry is registered. See the scheduler setup in [Backup operations](docs/operations/backups.md).
+
 ## Email verification
 
 Email verification is enabled by default. Authenticated users must verify their email to access protected account APIs. API clients can request a verification email and sign out before verification. The web verification, profile email correction, and password recovery flows remain available.

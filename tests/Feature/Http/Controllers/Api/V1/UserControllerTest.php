@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http\Controllers\Api\V1;
 
 use App\Models\Page;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -366,6 +367,7 @@ class UserControllerTest extends TestCase
             'email' => 'test@example.com',
             'password' => Hash::make('password'),
         ]);
+        $token = $existingUser->createToken('before-change')->plainTextToken;
 
         /** @var User */
         $user = User::factory()->create();
@@ -383,6 +385,10 @@ class UserControllerTest extends TestCase
         $this->assertEquals($freshUser->name, 'Existing User');
         $this->assertEquals($freshUser->email, 'test@example.com');
         $this->assertTrue(Hash::check('newpassword', $freshUser->password));
+
+        Auth::forgetGuards();
+
+        $this->withToken($token)->getJson(route('api.v1.user'))->assertUnauthorized();
     }
 
     public function test_delete_a_user(): void
@@ -393,6 +399,7 @@ class UserControllerTest extends TestCase
         Sanctum::actingAs($user, ['delete']);
 
         $targetedUser = User::factory()->create();
+        $token = $targetedUser->createToken('before-deletion')->plainTextToken;
         $this->assertDatabaseHas('users', ['id' => $targetedUser->id]);
 
         $response = $this->deleteJson(route('api.v1.users.destroy', $targetedUser->id));
@@ -400,6 +407,27 @@ class UserControllerTest extends TestCase
         $response->assertStatus(JsonResponse::HTTP_OK);
         $response->assertJson(['message' => 'User deleted successfully!']);
         $this->assertDatabaseMissing('users', ['id' => $targetedUser->id]);
+
+        Auth::forgetGuards();
+
+        $this->withToken($token)->getJson(route('api.v1.user'))->assertUnauthorized();
+    }
+
+    public function test_existing_bearer_token_loses_access_after_role_removal(): void
+    {
+        $user = User::factory()->create();
+        $role = Role::create(['name' => 'user-reader', 'guard_name' => 'web']);
+        $role->givePermissionTo('view_any_user');
+        $user->assignRole($role);
+        $token = $user->createToken('before-role-removal', ['read'])->plainTextToken;
+
+        $this->withToken($token)->getJson(route('api.v1.users.index'))->assertSuccessful();
+
+        $user->removeRole($role);
+        Auth::forgetGuards();
+
+        $this->getJson(route('api.v1.users.index'))->assertForbidden();
+        $this->getJson(route('api.v1.user'))->assertSuccessful();
     }
 
     public function test_first_party_sessions_with_policy_permission_can_use_all_user_operations(): void
