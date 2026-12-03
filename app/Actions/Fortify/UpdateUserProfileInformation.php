@@ -3,6 +3,7 @@
 namespace App\Actions\Fortify;
 
 use App\Models\User;
+use App\Support\AccountInput;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -23,13 +24,13 @@ class UpdateUserProfileInformation implements UpdatesUserProfileInformation
         $usernameField = Fortify::username();
 
         // Normalize input according to configuration
-        if (config('fortify.lowercase_usernames') && isset($input[$usernameField])) {
+        if (config('fortify.lowercase_usernames') && is_string($input[$usernameField] ?? null)) {
             $input[$usernameField] = Str::lower($input[$usernameField]);
         }
 
         Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+            'email' => ['required', ...AccountInput::EMAIL_RULES, Rule::unique('users')->ignore($user)],
         ])->validateWithBag('updateProfileInformation');
 
         if (Jetstream::managesProfilePhotos()) {

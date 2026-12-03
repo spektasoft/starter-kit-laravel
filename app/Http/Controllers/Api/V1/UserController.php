@@ -5,10 +5,15 @@ namespace App\Http\Controllers\Api\V1;
 use App\Concerns\AuthorizesRequestsWithTokens;
 use App\Data\UserData;
 use App\Http\Controllers\Controller;
+use App\Models\Export;
+use App\Models\Import;
+use App\Models\Media;
+use App\Models\Page;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
+use App\Support\AccountInput;
 use Exception;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\AbstractPaginator;
@@ -17,13 +22,23 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Fortify;
-use SortDirection;
 
 class UserController extends Controller
 {
     use AuthorizesRequestsWithTokens;
+
+    private const SORT_COLUMNS = ['id', 'name', 'email', 'email_verified_at', 'created_at', 'updated_at'];
+
+    private const PERMISSION_RESOURCES = [
+        'export' => Export::class,
+        'import' => Import::class,
+        'media' => Media::class,
+        'page' => Page::class,
+        'permission' => Permission::class,
+        'role' => Role::class,
+        'user' => User::class,
+    ];
 
     /**
      * @return AbstractPaginator<int, UserData>|Enumerable<int, UserData>
@@ -35,23 +50,30 @@ class UserController extends Controller
         // New format: sort=column:direction (e.g. "id:asc", "name:desc").
         // Legacy format: tableSortColumn + tableSortDirection are still supported.
         // The new `sort` parameter takes precedence when present.
+        $validated = Validator::make(request()->all(), ['sort' => ['nullable', 'string', 'max:255']])->validate();
         /** @var string|null */
-        $sort = request()->input('sort');
+        $sort = $validated['sort'] ?? null;
+        $columnField = $sort === null ? 'tableSortColumn' : 'sort';
+        $directionField = 'tableSortDirection';
 
-        if (filled($sort) && str_contains($sort, ':')) {
+        if ($sort !== null && str_contains($sort, ':')) {
             [$sortColumn, $sortDirection] = explode(':', $sort, 2);
+            $directionField = 'sort';
         } else {
-            /** @var string */
-            $sortColumn = filled($sort) ? $sort : (request()->input('tableSortColumn') ?? 'id');
-            /** @var string */
+            $sortColumn = $sort ?? request()->input('tableSortColumn') ?? 'id';
             $sortDirection = request()->input('tableSortDirection') ?? 'asc';
         }
 
-        /** @var string */
-        $sortColumn = $sortColumn;
-        /** @var 'asc'|'desc'|SortDirection */
-        $sortDirection = $sortDirection;
+        Validator::make([$columnField => $sortColumn], [
+            $columnField => ['bail', 'required', 'string', Rule::in(self::SORT_COLUMNS)],
+        ])->validate();
+        $sortDirection = is_string($sortDirection) ? strtolower($sortDirection) : $sortDirection;
+        Validator::make([$directionField => $sortDirection], [
+            $directionField => ['bail', 'required', 'string', Rule::in(['asc', 'desc'])],
+        ])->validate();
 
+        /** @var string $sortColumn */
+        /** @var 'asc'|'desc' $sortDirection */
         $users = User::orderBy($sortColumn, $sortDirection)
             ->paginate();
 
@@ -74,14 +96,11 @@ class UserController extends Controller
     {
         $this->authorizeTokenAndPolicy('create', 'create', User::class);
 
-        $request = $this->normalizeRequest($request);
-
-        $input = $request->all();
-
-        Validator::make($input, [
+        $this->normalizeUsername($request);
+        $input = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8',
+            'email' => ['required', ...AccountInput::EMAIL_RULES, 'unique:users'],
+            'password' => ['required', ...AccountInput::passwordRules()],
         ])->validate();
 
         /** @var string */
@@ -103,34 +122,27 @@ class UserController extends Controller
     {
         $this->authorizeTokenAndPolicy('update', 'update', $user);
 
-        $request = $this->normalizeRequest($request);
-
-        $input = $request->all();
-
-        Validator::make($input, [
-            'name' => ['nullable', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
-            'password' => ['nullable', 'string', Password::default()],
+        $this->normalizeUsername($request);
+        /** @var array{name?: string, email?: string, password?: string|null} $input */
+        $input = Validator::make($request->all(), [
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'email' => ['sometimes', 'required', ...AccountInput::EMAIL_RULES, Rule::unique('users')->ignore($user)],
+            'password' => ['nullable', ...AccountInput::passwordRules()],
         ])->validate();
 
-        $dataToUpdate = [];
+        /** @var string|null $password */
+        $password = $input['password'] ?? null;
+        unset($input['password']);
 
-        if (array_key_exists('name', $input)) {
-            $dataToUpdate['name'] = $input['name'];
-        }
-
-        if (array_key_exists('email', $input)) {
-            $dataToUpdate['email'] = $input['email'];
-        }
-
-        if (array_key_exists('password', $input) && ! is_null($input['password'])) {
-            /** @var string */
-            $password = $input['password'];
-            $dataToUpdate['password'] = Hash::make($password);
-        }
         try {
-            $user->fill($dataToUpdate)->saveWithPasswordRevocation();
+            if ($password !== null) {
+                $input['password'] = Hash::make($password);
+            }
+
+            $user->fill($input)->saveWithPasswordRevocation();
         } catch (Exception $e) {
+            report($e);
+
             return response()->json(['message' => 'Failed to update user.'], JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
         }
 
@@ -144,6 +156,8 @@ class UserController extends Controller
         try {
             $user->deleteOrFail();
         } catch (Exception $e) {
+            report($e);
+
             return response()->json(['message' => 'Failed to delete user.'], JsonResponse::HTTP_INTERNAL_SERVER_ERROR);
         }
 
@@ -155,33 +169,35 @@ class UserController extends Controller
 
     public function can(Request $request): JsonResponse
     {
-        $request->validate([
-            'action' => 'required',
-            'resource' => 'required',
-            'id' => 'nullable',
-        ]);
+        $input = Validator::make($request->all(), [
+            'action' => ['required', 'string', 'max:255'],
+            'resource' => ['required', 'string', 'max:255'],
+            'id' => ['nullable', 'ulid'],
+        ])->validate();
 
-        /** @var string */
-        $action = $request->input('action');
-        /** @var string */
-        $resource = $request->input('resource');
-        /** @var string|null */
-        $id = $request->input('id');
+        /** @var string $resource */
+        $resource = $input['resource'];
+        $resource = Str::lower($resource);
+        if (! isset(self::PERMISSION_RESOURCES[$resource])) {
+            $resource = Str::singular($resource);
+        }
+        Validator::make(['resource' => $resource], [
+            'resource' => ['required', Rule::in(array_keys(self::PERMISSION_RESOURCES))],
+        ])->validate();
 
-        /** @var class-string<Model> */
-        $modelClass = $this->guessModelFromResource($resource);
-        /** @var Model|class-string<Model> */
+        $modelClass = self::PERMISSION_RESOURCES[$resource];
+        /** @var string|null $id */
+        $id = $input['id'] ?? null;
+
         $model = $modelClass;
-        if ($id) {
-            /** @var ?Model */
-            $modelInstance = $modelClass::find($id);
-            if (! $modelInstance) {
-                throw (new ModelNotFoundException)->setModel($modelClass, $id);
-            }
-            $model = $modelInstance;
+        if ($id !== null) {
+            $model = $modelClass::find($id);
+            abort_if($model === null, 404);
         }
 
-        if (! request()->user()?->can($action, $model)) {
+        /** @var string $action */
+        $action = $input['action'];
+        if (! $request->user()?->can($action, $model)) {
             return response()->json(
                 ['message' => 'Permission denied!'],
                 JsonResponse::HTTP_FORBIDDEN
@@ -194,42 +210,12 @@ class UserController extends Controller
         );
     }
 
-    /**
-     * @return class-string<Model>
-     */
-    private function guessModelFromResource(string $resource)
+    private function normalizeUsername(Request $request): void
     {
-        $namespace = 'App\\Models\\';
-        /** @var class-string<Model> */
-        $modelName = $namespace.ucfirst($resource);
-
-        if (class_exists($modelName)) {
-            return $modelName;
+        $usernameKey = Fortify::username();
+        $username = $request->input($usernameKey);
+        if (config('fortify.lowercase_usernames') && is_string($username)) {
+            $request->merge([$usernameKey => Str::lower($username)]);
         }
-
-        /** @var class-string<Model> */
-        $modelName = $namespace.ucfirst(str($resource)->singular());
-
-        if (class_exists($modelName)) {
-            return $modelName;
-        }
-
-        throw new ModelNotFoundException;
-    }
-
-    private function normalizeRequest(Request $request): Request
-    {
-        if (config('fortify.lowercase_usernames')) {
-            $usernameKey = Fortify::username();
-            if ($request->has($usernameKey)) {
-                /** @var string|null */
-                $username = $request->input($usernameKey);
-                $request->merge([
-                    $usernameKey => filled($username) ? Str::lower($username) : $username,
-                ]);
-            }
-        }
-
-        return $request;
     }
 }

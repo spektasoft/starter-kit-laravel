@@ -104,6 +104,16 @@ The starter kit removes accounts by deleting the user. Existing tokens and sessi
 
 The Laravel scheduler runs `sanctum:prune-expired --hours=24` daily. Sanctum denies expired credentials immediately and the scheduled task removes rows that have been expired for more than 24 hours. Enable the application scheduler and use `php artisan schedule:list` to confirm the pruning entry is registered. See the scheduler setup in [Backup operations](docs/operations/backups.md).
 
+### Account input validation
+
+Registration, profile editing, the user API, and the admin user form require valid email strings of at most 255 characters, unique among other accounts. User names are required on creation and limited to 255 characters. The API accepts partial updates. A supplied name or email must be nonempty, and an omitted or null password keeps the current password.
+
+New passwords use Laravel's configured default password rule, which requires at least eight characters out of the box. Passwords must be strings without NUL bytes. Bcrypt limits new passwords to 72 bytes. Fortify's registration, recovery, and password-change forms also require confirmation. API and admin edits require a password only when creating an account.
+
+`GET /api/v1/users` supports `sort=column:direction` and the legacy `tableSortColumn` and `tableSortDirection` parameters. Allowed columns are `id`, `name`, `email`, `email_verified_at`, `created_at`, and `updated_at`. Allowed directions are `asc` and `desc`. The default is `id:asc`.
+
+`POST /api/v1/user/can` accepts `export`, `import`, `media`, `page`, `permission`, `role`, and `user` as resources, including their plural forms. Supply a ULID when checking a specific record. Invalid input returns `422`, a missing record returns `404`, and a denied permission returns `403`.
+
 ## Email verification
 
 Email verification is enabled by default. Authenticated users must verify their email to access protected account APIs. API clients can request a verification email and sign out before verification. The web verification, profile email correction, and password recovery flows remain available.
