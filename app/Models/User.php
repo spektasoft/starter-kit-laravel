@@ -22,8 +22,8 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Features as FortifyFeatures;
-use Laravel\Fortify\Fortify;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Jetstream\Features;
 use Laravel\Jetstream\HasProfilePhoto;
@@ -155,16 +155,41 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
         return null;
     }
 
-    public function isSuperUser(): bool
+    /**
+     * Get the validated, normalized super user IDs from configuration.
+     *
+     * @return list<string>
+     */
+    public static function superUserIds(): array
     {
-        /** @var string[] */
-        $superUsers = config('auth.super_users', []);
+        $configuredIds = config('auth.super_user_ids', []);
 
-        if (blank($superUsers)) {
-            return false;
+        if (! is_array($configuredIds)) {
+            return [];
         }
 
-        return in_array($this->{Fortify::username()}, $superUsers);
+        $ids = [];
+
+        foreach ($configuredIds as $configuredId) {
+            if (! is_string($configuredId)) {
+                continue;
+            }
+
+            $id = Str::lower(trim($configuredId));
+
+            if (Str::isUlid($id)) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
+    }
+
+    public function isSuperUser(): bool
+    {
+        $id = $this->getKey();
+
+        return is_string($id) && in_array(Str::lower($id), self::superUserIds(), true);
     }
 
     /**

@@ -27,7 +27,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Laravel\Fortify\Fortify;
 use Laravel\Jetstream\Jetstream;
 
 class UserResource extends Resource
@@ -222,7 +221,7 @@ class UserResource extends Resource
         $query = parent::getEloquentQuery()->where('id', '!=', User::auth()?->id);
 
         if (! User::auth()?->isSuperUser()) {
-            $query->whereNotIn(Fortify::username(), config('auth.super_users'));
+            $query->whereNotIn('id', User::superUserIds());
         }
 
         return $query;

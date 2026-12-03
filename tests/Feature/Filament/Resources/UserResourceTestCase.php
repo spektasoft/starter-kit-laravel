@@ -14,7 +14,6 @@ abstract class UserResourceTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['auth.super_users' => ['super@example.com', 'super2@example.com']]);
         $user = User::factory()->create();
         $this->actingAs($user);
         Permission::firstOrCreate(['name' => 'view_any_user']);
@@ -29,5 +28,13 @@ abstract class UserResourceTestCase extends TestCase
         $user->givePermissionTo('delete_user');
         Permission::firstOrCreate(['name' => 'delete_any_user']);
         $user->givePermissionTo('delete_any_user');
+    }
+
+    protected function configureSuperUserIds(User ...$users): void
+    {
+        config(['auth.super_user_ids' => array_map(
+            static fn (User $user): string => $user->id,
+            $users
+        )]);
     }
 }

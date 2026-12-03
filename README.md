@@ -38,14 +38,6 @@ Find local archives under `storage/app/private/{APP_NAME}/`. For S3 archives, us
     cp .env.example .env
     ```
 
-1. Assign Super User(s) by assigning `Fortify` username(s) (default to email) in `.env` file:
-
-    ```
-    AUTH_SUPER_USERS={FORTIFY_USERNAMES}
-    # Separated with a comma (,)
-    # Example: admin@example.com,su@example.com
-    ```
-
 1. Assign a backup email address to send backup result notifications:
 
     ```
@@ -88,7 +80,17 @@ Find local archives under `storage/app/private/{APP_NAME}/`. For S3 archives, us
     composer run dev
     ```
 
-Production disables the Artisan HTTP endpoints. Run maintenance from an authorized shell or deployment job. During an approved deployment, run `php artisan migrate --force` and `php artisan optimize`. Follow the setup steps above for initial provisioning. Run `php artisan seed:permissions` for approved permission updates. Regenerating `APP_KEY` on an existing deployment can make encrypted data unreadable and invalidate sessions.
+Production disables the Artisan HTTP endpoints. Run maintenance from an authorized shell or deployment job. During an approved deployment, run `php artisan migrate --force` and `php artisan optimize`. Run `php artisan seed:permissions` for approved permission updates. Regenerating `APP_KEY` on an existing deployment can make encrypted data unreadable and invalidate sessions.
+
+## Super User access
+
+Set `AUTH_SUPER_USER_IDS` to a comma-separated list of administrator ULIDs verified against the target database.
+
+During cutover, use maintenance mode, remove the legacy `AUTH_SUPER_USERS` setting, and run `php artisan config:cache` if configuration is cached. Confirm administrator access before reopening the app.
+
+Add a verified ID to grant or restore access. Remove it to revoke access. Refresh cached configuration and verify the change. Recheck the allowlist after a restore, reseed, or environment change.
+
+## Universal App
 
 To develop a universal app, follow the additional instructions below:
 

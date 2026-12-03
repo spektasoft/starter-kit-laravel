@@ -1,8 +1,20 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Str;
+
+$configuredSuperUserIds = env('AUTH_SUPER_USER_IDS', '');
+$superUserIds = is_string($configuredSuperUserIds)
+    ? explode(',', $configuredSuperUserIds)
+    : [];
+$superUserIds = array_values(array_unique(array_filter(
+    array_map(static fn (string $id): string => Str::lower(trim($id)), $superUserIds),
+    static fn (string $id): bool => Str::isUlid($id)
+)));
 
 return [
+
+    'super_user_ids' => $superUserIds,
 
     /*
     |--------------------------------------------------------------------------
@@ -113,18 +125,5 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Super Users
-    |--------------------------------------------------------------------------
-    |
-    | This configuration option defines the list of username(s) that have
-    | Super User privileges. Super Users have unlimited control of the
-    | admin panel, including access to all features and settings.
-    |
-    */
-
-    'super_users' => explode(',', env('AUTH_SUPER_USERS', '')),
 
 ];

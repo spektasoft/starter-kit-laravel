@@ -127,6 +127,33 @@ class UserControllerTest extends TestCase
         ]);
     }
 
+    public function test_api_user_writes_ignore_user_id_input(): void
+    {
+        $actor = User::factory()->create();
+        $actor->givePermissionTo('create_user', 'update_user');
+        Sanctum::actingAs($actor, ['create', 'update']);
+        $requestedId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
+
+        $this->postJson(route('api.v1.users.store'), [
+            'name' => 'Grant Candidate',
+            'email' => 'grant-candidate@example.com',
+            'password' => 'password',
+            'id' => $requestedId,
+        ])->assertCreated();
+
+        $createdUser = User::query()->where('email', 'grant-candidate@example.com')->firstOrFail();
+        $this->assertNotSame(strtolower($requestedId), $createdUser->id);
+
+        $this->putJson(route('api.v1.users.update', ['user' => $createdUser->id]), [
+            'name' => 'Updated Candidate',
+            'id' => '01ARZ3NDEKTSV4RRFFQ69G5FAW',
+        ])->assertAccepted();
+
+        $this->assertSame($createdUser->id, User::query()
+            ->where('email', 'grant-candidate@example.com')
+            ->value('id'));
+    }
+
     public function test_create_user_validation_error(): void
     {
         /** @var User */
