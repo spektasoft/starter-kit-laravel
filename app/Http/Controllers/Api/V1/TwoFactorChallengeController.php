@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\MfaLoginChallengeService;
 use App\Services\MfaLoginChallengeSigningConfigurationException;
 use App\Services\MfaLoginChallengeTokenPersistenceException;
+use App\Support\SecurityEvent;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,8 @@ class TwoFactorChallengeController
 {
     public function __invoke(Request $request, MfaLoginChallengeService $challenges): JsonResponse
     {
+        $targetId = null;
+
         try {
             $request->validate([
                 'login_id' => 'required|string',
@@ -50,6 +53,7 @@ class TwoFactorChallengeController
             if (! $candidate) {
                 return $this->invalidChallengeResponse();
             }
+            $targetId = $candidate->user_id;
 
             $result = DB::connection((new User)->getConnectionName())->transaction(function () use ($candidate, $code, $recoveryCode, $deviceName) {
                 $user = User::query()
@@ -110,20 +114,22 @@ class TwoFactorChallengeController
                         $deviceName,
                         ['read'],
                         now()->addMinutes(config()->integer('api.login_token_lifetime')),
-                    )->plainTextToken;
+                    );
                 } catch (Throwable) {
                     throw new MfaLoginChallengeTokenPersistenceException;
                 }
 
                 return [
-                    'token' => $token,
+                    'token' => $token->plainTextToken,
+                    'token_id' => SecurityEvent::identifier($token->accessToken->getKey()),
+                    'token_connection' => $token->accessToken->getConnection(),
                     'user' => $user,
                     'replaced_code' => $replacementCode,
                 ];
             });
 
             if ($result === null) {
-                return $this->invalidChallengeResponse();
+                return $this->invalidChallengeResponse($targetId);
             }
 
             if ($result['replaced_code'] !== null) {
@@ -136,16 +142,25 @@ class TwoFactorChallengeController
                         'category' => 'recovery_code_event',
                     ]);
                 }
+
             }
+
+            $user = $result['user'];
+            SecurityEvent::record('mfa.challenge.complete', 'success', $user->id, 'user', $user->id, connection: $user->getConnection());
+            SecurityEvent::record('token.create', 'success', $user->id, 'token', $result['token_id'], $user->id, $result['token_connection']);
+            SecurityEvent::record('authentication.api', 'success', $user->id, 'user', $user->id, connection: $user->getConnection());
 
             return response()->json([
                 'token' => $result['token'],
             ]);
         } catch (ValidationException $e) {
+            SecurityEvent::record('mfa.challenge.complete', 'failure', null, 'user', $targetId);
+
             return response()->json([
                 'errors' => $e->errors(),
             ], JsonResponse::HTTP_UNPROCESSABLE_ENTITY);
         } catch (Throwable $exception) {
+            SecurityEvent::record('mfa.challenge.complete', 'failure', null, 'user', $targetId);
             $category = match (true) {
                 $exception instanceof MfaLoginChallengeSigningConfigurationException => 'signing_configuration',
                 $exception instanceof MfaLoginChallengeTokenPersistenceException => 'token_persistence',
@@ -163,8 +178,10 @@ class TwoFactorChallengeController
         }
     }
 
-    private function invalidChallengeResponse(): JsonResponse
+    private function invalidChallengeResponse(?string $targetId = null): JsonResponse
     {
+        SecurityEvent::record('mfa.challenge.complete', 'failure', null, 'user', $targetId);
+
         return response()->json([
             'errors' => ['The login challenge is invalid or expired.'],
         ], JsonResponse::HTTP_UNAUTHORIZED);

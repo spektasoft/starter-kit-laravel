@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Models\User;
 use App\Services\MfaLoginChallengeService;
 use App\Services\MfaLoginChallengeSigningConfigurationException;
+use App\Support\SecurityEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -19,6 +20,8 @@ class LoginController
 {
     public function __invoke(Request $request): JsonResponse
     {
+        $user = null;
+
         try {
             $request->validate([
                 Fortify::username() => 'required',
@@ -57,7 +60,10 @@ class LoginController
                 // - User uses the 2FA trait
                 // - User has enabled 2FA (secret exists)
                 // - AND (Fortify doesn't require confirmation OR the user has confirmed)
-                return $this->twoFactorChallengeResponse($user);
+                $response = $this->twoFactorChallengeResponse($user);
+                SecurityEvent::record('mfa.challenge.issue', 'success', null, 'user', $user->id);
+
+                return $response;
             }
 
             // If no 2FA challenge is required, create and return the token
@@ -65,16 +71,23 @@ class LoginController
                 $device_name,
                 ['read'],
                 now()->addMinutes(config()->integer('api.login_token_lifetime')),
-            )->plainTextToken;
+            );
+
+            SecurityEvent::record('token.create', 'success', $user->id, 'token', SecurityEvent::identifier($token->accessToken->getKey()), $user->id, $token->accessToken->getConnection());
+            SecurityEvent::record('authentication.api', 'success', $user->id, 'user', $user->id, connection: $user->getConnection());
 
             return response()->json([
-                'token' => $token,
+                'token' => $token->plainTextToken,
             ]);
         } catch (ValidationException $e) {
+            SecurityEvent::record('authentication.api', 'failure', null, $user ? 'user' : null, $user?->id);
+
             return response()->json([
                 'errors' => $e->errors(),
             ], 422);
         } catch (Throwable) {
+            SecurityEvent::record('authentication.api', 'failure', null, $user ? 'user' : null, $user?->id);
+
             return response()->json([
                 'errors' => ['An unexpected error occurred.'],
             ], 500);

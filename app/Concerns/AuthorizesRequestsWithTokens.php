@@ -3,6 +3,7 @@
 namespace App\Concerns;
 
 use App\Models\User;
+use App\Support\SecurityEvent;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +28,14 @@ trait AuthorizesRequestsWithTokens
             throw new AuthorizationException;
         }
 
-        $this->authorizeCredential($user->currentAccessToken(), $tokenPermission);
+        try {
+            $this->authorizeCredential($user->currentAccessToken(), $tokenPermission);
+        } catch (AuthorizationException $exception) {
+            SecurityEvent::record('access.token.'.$policyAbility, 'denied', $user->id, 'user',
+                $policyArguments instanceof User ? $policyArguments->id : null);
+
+            throw $exception;
+        }
 
         Gate::forUser($user)->authorize($policyAbility, $policyArguments);
     }

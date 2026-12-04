@@ -18,6 +18,22 @@ To enable off-site copies, set `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `
 
 Find local archives under `storage/app/private/{APP_NAME}/`. For S3 archives, use an authorized recovery identity to list and download objects under the configured bucket and prefix. See the [backup runbook](docs/operations/backups.md) for setup, scheduler, retrieval, and restore steps.
 
+## Security event logging
+
+Security event records use the `security.event` message and include an action, outcome, actor ID when known, target type and ID, related ID when applicable, and a UTC timestamp. A null actor means the acting identity is unknown. Event context must exclude credentials, tokens, recovery codes, request bodies, command output, exception details, and configuration contents.
+
+The example environment sets `LOG_CHANNEL=stack` and `LOG_STACK=daily`. Daily files rotate with `LOG_DAILY_DAYS` defaulting to 14 retained files; owners must choose an appropriate retention period and provision enough disk space. Forward events securely before local deletion. Existing deployments must update their own configuration and refresh the configuration cache. A `single` channel does not rotate automatically.
+
+Security events use info severity on the default logging stack. Every destination must accept info messages; higher `LOG_LEVEL` settings and null channels suppress them. Existing maintenance messages retain their severity and require compatible alert rules. Restrict log access, encrypt transport and storage as appropriate, protect records from unauthorized modification or deletion, and synchronize host clocks. Owners must choose destinations, retention, alert thresholds, access controls, and response procedures.
+
+Security event logging is best effort. Authentication and account operations continue when a logging destination fails. Successful model changes are logged after commit on the connection that saved the change. The timestamp records when the event occurred, and denied authorizations and failed operations are recorded immediately. CLI maintenance records describe the command exit status. Bulk credential revocation after a password change and scheduled token pruning generate operation-level records. Application logs cannot attribute external configuration changes, including Super User grants and revocations. Record the operator, affected account IDs, approval, and time in a protected deployment change audit.
+
+Independently monitor disk space, forwarding health, and missing expected events. Verify alert delivery after configuring a deployment's log forwarder and alert destination.
+
+1. Use a disposable environment and a test alert destination. Configure the forwarder to collect the selected Laravel channel and route `security.event` records to the test destination. Match `action=maintenance.command`, `outcome=failure`, and `target_id=sanctum:prune-expired`.
+2. Run `APP_ENV=local DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL= php artisan sanctum:prune-expired --hours=24` in the disposable checkout with uncached configuration. The fresh in-memory database has no token table, so the command exits nonzero. Confirm the alert reaches the destination and includes the command name, failure outcome, UTC timestamp, and null actor. Confirm the event context excludes command arguments, exceptions, and any configuration values.
+3. Stop the test forwarder or disconnect its test destination and repeat. Confirm independent heartbeat or missing-event monitoring detects the interruption. Restore forwarding, repeat the command, and confirm the alert arrives. Record the channel, rule, destination, trigger time, delivery time, and interruption and recovery results.
+
 ## Local Development
 
 1. Download this repository and extract it anywhere in your local environment.

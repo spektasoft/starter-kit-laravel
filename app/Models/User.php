@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Concerns\HasUserResources;
 use App\Concerns\SuperUserAuthorizable;
+use App\Support\SecurityEvent;
+use BackedEnum;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
@@ -31,6 +33,7 @@ use Laravel\Jetstream\Features;
 use Laravel\Jetstream\HasProfilePhoto;
 use Laravel\Jetstream\Jetstream;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Contracts\Role as SpatieRole;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -88,12 +91,29 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
     use HasFactory;
 
     use HasProfilePhoto;
-    use HasRoles;
+    use HasRoles {
+        assignRole as private assignSpatieRole;
+    }
     use HasUlids;
     use HasUserResources;
     use Notifiable;
     use SuperUserAuthorizable;
     use TwoFactorAuthenticatable;
+
+    /** @param string|int|array<array-key, mixed>|SpatieRole|\Illuminate\Support\Collection<array-key, mixed>|BackedEnum ...$roles */
+    public function assignRole(...$roles): static
+    {
+        $before = $this->roles()->get()->map(fn ($role) => SecurityEvent::identifier($role->getKey()))->all();
+        $this->assignSpatieRole(...$roles);
+        $after = $this->roles()->get()->map(fn ($role) => SecurityEvent::identifier($role->getKey()))->all();
+        $actorId = SecurityEvent::actorId();
+
+        foreach (array_diff($after, $before) as $roleId) {
+            SecurityEvent::record('role.assign', 'success', $actorId, 'user', $this->id, $roleId, $this->getConnection());
+        }
+
+        return $this;
+    }
 
     /**
      * @return array<string, mixed>
@@ -248,7 +268,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
             return $this->save();
         }
 
-        return $this->getConnection()->transaction(function () use ($currentSessionId): bool {
+        $saved = $this->getConnection()->transaction(function () use ($currentSessionId): bool {
             $this->setRememberToken(Str::random(60));
 
             if (! $this->save()) {
@@ -272,6 +292,14 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, MustVerif
 
             return true;
         });
+
+        if ($saved) {
+            $actorId = SecurityEvent::actorId();
+            SecurityEvent::record('account.password.change', 'success', $actorId, 'user', $this->id, connection: $this->getConnection());
+            SecurityEvent::record('credentials.revoke_all', 'success', $actorId, 'user', $this->id, connection: $this->getConnection());
+        }
+
+        return $saved;
     }
 
     /**
