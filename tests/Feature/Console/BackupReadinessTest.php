@@ -261,16 +261,28 @@ class BackupReadinessTest extends TestCase
         $this->assertSame(0, $cleanup->runs);
     }
 
-    public function test_deploy_script_runs_the_protected_backup_before_maintenance_mode(): void
+    public function test_deploy_script_completes_protected_backup_before_maintenance_and_migrations(): void
     {
         $deployScript = file_get_contents(base_path('deploy.sh'));
         $this->assertIsString($deployScript);
-        $backupPosition = strpos($deployScript, 'php artisan backup:run-protected || {');
-        $maintenancePosition = strpos($deployScript, 'php artisan down');
+        $deploymentPosition = strpos($deployScript, "echo 'Creating protected pre-release backup...'");
+        $this->assertNotFalse($deploymentPosition);
 
+        $backupPosition = strpos($deployScript, '(cd "$current" && php artisan backup:run-protected)', $deploymentPosition);
         $this->assertNotFalse($backupPosition);
+
+        $backupFailurePosition = strpos($deployScript, "|| fail 'protected pre-release backup failed'", $backupPosition);
+        $this->assertNotFalse($backupFailurePosition);
+
+        $maintenancePosition = strpos($deployScript, '(cd "$current" && php artisan down)', $backupFailurePosition);
         $this->assertNotFalse($maintenancePosition);
-        $this->assertLessThan($maintenancePosition, $backupPosition);
+
+        $migrationPosition = strpos($deployScript, '(cd "$final_release" && php artisan migrate --force)', $maintenancePosition);
+
+        $this->assertNotFalse($migrationPosition);
+        $this->assertLessThan($backupFailurePosition, $backupPosition);
+        $this->assertLessThan($maintenancePosition, $backupFailurePosition);
+        $this->assertLessThan($migrationPosition, $maintenancePosition);
     }
 
     public function test_sql_server_is_rejected_with_a_supported_driver_message(): void

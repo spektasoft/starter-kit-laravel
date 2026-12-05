@@ -96,7 +96,7 @@ Independently monitor disk space, forwarding health, and missing expected events
     composer run dev
     ```
 
-Production disables the Artisan HTTP endpoints. Run maintenance from an authorized shell or deployment job. During an approved deployment, run `php artisan migrate --force` and `php artisan optimize`. Run `php artisan seed:permissions` for approved permission updates. Regenerating `APP_KEY` on an existing deployment can make encrypted data unreadable and invalidate sessions.
+Production disables the Artisan HTTP endpoints. Use the [release deployment and recovery runbook](security/release-deployment-and-recovery.md) for signed releases, staged activation, rollback, and migration compatibility. Run `php artisan seed:permissions` only for approved permission updates. Regenerating `APP_KEY` on an existing deployment can make encrypted data unreadable and invalidate sessions.
 
 ## API login tokens
 

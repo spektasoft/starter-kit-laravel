@@ -10,7 +10,7 @@ Before enabling backups, confirm these prerequisites:
 - For restores, install `7z`, the matching database client, and provide encrypted scratch space for extracted files.
 - Create both media directories, grant PHP read access and required upload write access, and confirm `public/storage` points to `storage/app/public`.
 - In production, set `BACKUP_ARCHIVE_PASSWORD` and install PHP ZIP with AES-256 support. Keep the password in the deployment secret manager and available to authorized recovery operators for every retained archive.
-- For SQLite, keep `DB_DATABASE` and any WAL/SHM files on persistent storage outside `database/`, which `deploy.sh` replaces.
+- For SQLite, keep `DB_DATABASE` and any WAL/SHM files on persistent storage outside the immutable release directory. Configure the path explicitly so it is shared across releases.
 - Set `BACKUP_MAIL_TO_ADDRESS` to an operator mailbox and verify mail delivery.
 
 The database dump and local media copy are not one atomic snapshot. Pause uploads or coordinate database and storage snapshots when you need a consistent recovery point.
@@ -64,7 +64,7 @@ The Laravel scheduler cannot alert if the scheduler itself stops. The service ow
 
 Before enabling production backups, verify database persistence, local storage capacity and permissions, encryption support, mail delivery, the external scheduler heartbeat, and the operator's archive-password access. If S3 is enabled, also verify bucket credentials and private object behavior. Run a disposable restore exercise first.
 
-During deployment, keep `backup:run-protected` before maintenance mode and before `deploy.sh` replaces the `database/` directory. Do not enable production backup scheduling with a SQLite file inside that directory. Deploy compatible application code, migrations, database schema, and media handling before relying on a new archive for recovery. An archive restores data; it does not restore the application release or its dependencies.
+During deployment, keep `backup:run-protected` before maintenance mode and migration. Do not enable production backup scheduling with a SQLite file inside an immutable release directory. Deploy schema-compatible application code and media handling before relying on a new archive for recovery. An archive restores data; it does not restore the application release or its dependencies. See the [release deployment and recovery runbook](../../security/release-deployment-and-recovery.md) for staged code activation and rollback.
 
 ## Select and download an archive
 
