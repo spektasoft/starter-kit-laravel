@@ -77,13 +77,20 @@ class SecurityConfigurationTest extends TestCase
 
         $this->assertSame(['https://frontend.example.com'], $corsConfig['allowed_origins']);
         $this->assertSame([], config('cors.allowed_origins_patterns'));
-        $statefulDomains = config('sanctum.stateful');
+
+        $sanctumConfig = $this->loadConfigurationWithEnvironment('sanctum', [
+            'APP_ENV' => 'testing',
+            'CORS_ALLOWED_ORIGINS' => 'https://frontend.example.com',
+            'SANCTUM_STATEFUL_DOMAINS' => null,
+        ]);
+        $statefulDomains = $sanctumConfig['stateful'];
         $this->assertIsArray($statefulDomains);
         $this->assertNotContains('https://frontend.example.com', $statefulDomains);
         $this->assertContains('localhost', $statefulDomains);
 
         $sanctumOnlyConfig = $this->loadConfigurationWithEnvironment('cors', [
             'APP_ENV' => 'testing',
+            'CORS_ALLOWED_ORIGINS' => null,
             'SANCTUM_STATEFUL_DOMAINS' => 'frontend.example.com:8081',
         ]);
 
@@ -319,14 +326,31 @@ class SecurityConfigurationTest extends TestCase
         $basePath = dirname(__DIR__, 2);
         $configurationPath = "$basePath/config/$name.php";
         $autoloadPath = "$basePath/vendor/autoload.php";
-        $unsetAppEnvironment = array_key_exists('APP_ENV', $environment) && $environment['APP_ENV'] === null
-            ? 'putenv("APP_ENV"); unset($_ENV["APP_ENV"], $_SERVER["APP_ENV"]);'
+        $unsetEnvironment = '';
+
+        foreach ($environment as $key => $value) {
+            if ($value !== null) {
+                continue;
+            }
+
+            $quotedKey = var_export($key, true);
+            $unsetEnvironment .= sprintf(
+                'putenv(%1$s); unset($_ENV[%1$s], $_SERVER[%1$s]);',
+                $quotedKey,
+            );
+            unset($environment[$key]);
+        }
+
+        $bootstrapConfig = $name === 'sanctum'
+            ? '$app->instance("config", new Illuminate\\Config\\Repository(["app" => ["url" => "http://localhost"]]));'
             : '';
+
         $script = sprintf(
-            'require %s; %s new Illuminate\\Foundation\\Application(%s); echo json_encode(require %s, JSON_THROW_ON_ERROR);',
+            'require %s; %s $app = new Illuminate\\Foundation\\Application(%s); %s echo json_encode(require %s, JSON_THROW_ON_ERROR);',
             var_export($autoloadPath, true),
-            $unsetAppEnvironment,
+            $unsetEnvironment,
             var_export($basePath, true),
+            $bootstrapConfig,
             var_export($configurationPath, true),
         );
         $process = new Process([PHP_BINARY, '-r', $script], $basePath, $environment);

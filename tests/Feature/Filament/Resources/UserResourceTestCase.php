@@ -5,9 +5,9 @@ namespace Tests\Feature\Filament\Resources;
 use App\Models\Permission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use Tests\Support\FilamentResourceTestCase;
 
-abstract class UserResourceTestCase extends TestCase
+abstract class UserResourceTestCase extends FilamentResourceTestCase
 {
     use RefreshDatabase;
 

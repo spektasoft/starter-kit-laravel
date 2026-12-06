@@ -133,6 +133,8 @@ class PageTranslationsTest extends FilamentPanelTestCase
 
     private function authenticateEditor(): User
     {
+        config(['admin-panel.restrict_access' => false]);
+
         $user = User::factory()->create();
 
         $this->grantPermissions($user, [

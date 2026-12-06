@@ -7,9 +7,9 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use Tests\Support\FilamentResourceTestCase;
 
-class RoleResourceTest extends TestCase
+class RoleResourceTest extends FilamentResourceTestCase
 {
     use RefreshDatabase;
 

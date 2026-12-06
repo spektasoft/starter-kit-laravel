@@ -14,9 +14,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Livewire\Livewire;
-use Tests\TestCase;
+use Tests\Support\FilamentResourceTestCase;
 
-class MediaResourceTest extends TestCase
+class MediaResourceTest extends FilamentResourceTestCase
 {
     use RefreshDatabase;
 
