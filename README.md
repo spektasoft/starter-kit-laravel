@@ -46,6 +46,7 @@ See [production transport and session security](docs/security/production-transpo
 - [API authentication and account access](docs/security/api-authentication-and-access.md)
 - [MFA login challenges](docs/security/mfa-login-challenges.md)
 - [Security event logging](docs/security/security-event-logging.md)
+- [Security adoption and evidence](docs/security/security-adoption-and-evidence.md)
 
 ## License
 
