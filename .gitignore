@@ -32,4 +32,5 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /tmp
+/.worktrees/
 _ide_helper*
