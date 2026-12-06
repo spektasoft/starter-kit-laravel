@@ -6,7 +6,13 @@ Use this guide to deploy with `deploy.sh`. It prepares a signed release before s
 
 The host needs Bash, PHP CLI, Composer, Node/npm, OpenSSL, `sha256sum`, `unzip`, and `flock`. The deploy user must be able to create symlinks and rename files. Set the web root to `RELEASE_ROOT/current/public` and allow Laravel to write shared storage. A file manager alone cannot run this script.
 
-Build the ZIP from a reviewed commit. Include `composer.lock` and `package-lock.json`; put the app in one top-level directory. Exclude `.env`, `storage`, `vendor`, and `node_modules`. Keep the signing key off the host. Deliver the ZIP, signature, and trusted public key through separate channels, and install the public key where the app operator cannot replace it.
+Prepare the ZIP from a reviewed, clean version tag with the [release security gate](release-security-gate.md). Run it on a complete build checkout with locked Composer/npm dependencies installed:
+
+```sh
+scripts/prepare-release.sh v1.2.3 /secure/outgoing/application-v1.2.3.zip
+```
+
+Review the sibling `.checks.txt` evidence file. If any check fails, do not sign or deliver the archive. The command includes `composer.lock` and `package-lock.json` under one top-level application directory and excludes `.env`, `storage`, `vendor`, and `node_modules`. Keep the signing key on the protected build system, off the deployment host. Deliver the ZIP, signature, and trusted public key through separate channels, and install the public key where the app operator cannot replace it.
 
 Sign the ZIP on the build system:
 

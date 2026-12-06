@@ -60,21 +60,40 @@ Practice first in a disposable environment with synthetic data. Never import int
 
 ### Get the archive
 
-For local copies, find an archive under the app name and copy it to encrypted scratch space:
+- In the recovery shell, set `APP_NAME` to the configured backup name. Laravel's `.env` does not automatically populate shell variables:
 
-```sh
-find storage/app/private/"$APP_NAME" -maxdepth 1 -type f -name '*.zip' -print
-cp -- storage/app/private/"$APP_NAME"/ARCHIVE.zip /encrypted-scratch/ARCHIVE.zip
-```
+  ```sh
+  export APP_NAME='configured application name'
+  ```
 
-For S3, use a recovery identity with read access only to the backup prefix:
+- For S3 retrieval, set the configured bucket and root prefix too. The commands append `APP_NAME` to that prefix:
 
-```sh
-aws s3 ls "s3://$BACKUP_S3_BUCKET/$BACKUP_S3_ROOT/$APP_NAME/" --recursive
-aws s3 cp "s3://$BACKUP_S3_BUCKET/$BACKUP_S3_ROOT/$APP_NAME/ARCHIVE.zip" /encrypted-scratch/ARCHIVE.zip
-```
+  ```sh
+  export BACKUP_S3_BUCKET='configured bucket name'
+  export BACKUP_S3_ROOT='configured root prefix'
+  ```
 
-For an S3-compatible destination, add `--endpoint-url "$BACKUP_S3_ENDPOINT"` to both commands. Keep credentials and archive passwords out of command arguments. Limit scratch access to the recovery operator.
+- For an S3-compatible destination, set its configured endpoint and add `--endpoint-url "$BACKUP_S3_ENDPOINT"` to both AWS CLI commands:
+
+  ```sh
+  export BACKUP_S3_ENDPOINT='https://configured-endpoint'
+  ```
+
+- For a local copy, locate an archive under the app name and copy it to encrypted scratch space:
+
+  ```sh
+  find storage/app/private/"$APP_NAME" -maxdepth 1 -type f -name '*.zip' -print
+  cp -- storage/app/private/"$APP_NAME"/ARCHIVE.zip /encrypted-scratch/ARCHIVE.zip
+  ```
+
+- For S3, use a recovery identity with read access only to the backup prefix:
+
+  ```sh
+  aws s3 ls "s3://$BACKUP_S3_BUCKET/$BACKUP_S3_ROOT/$APP_NAME/" --recursive
+  aws s3 cp "s3://$BACKUP_S3_BUCKET/$BACKUP_S3_ROOT/$APP_NAME/ARCHIVE.zip" /encrypted-scratch/ARCHIVE.zip
+  ```
+
+- Keep credentials and archive passwords out of command arguments. Limit scratch access to the recovery operator.
 
 ### Prepare an empty recovery environment
 
@@ -115,7 +134,31 @@ APP_GROUP=www-data
 scripts/restore-backup.sh copy-media "$ARCHIVE" "$SCRATCH" "$RECOVERY_ROOT" "$APP_USER" "$APP_GROUP"
 ```
 
-Point the archived app release at the restored database and media. Verify the seeded database record, public and private media links and hashes, and public access. Confirm private media is denied to unauthenticated requests and available to an authorized user. After verification, remove plaintext dumps and extracted files under the host's secure deletion policy. If a command fails, treat scratch files as plaintext before retrying.
+- In the recovery app, create `public/storage` if it is missing, then verify that it resolves to `storage/app/public`. Do not replace an existing non-symlink path:
+
+  ```sh
+  cd "$RECOVERY_ROOT" || exit 1
+  if [[ ! -L public/storage ]]; then
+      if [[ -e public/storage ]]; then
+          echo 'public/storage exists but is not a symlink; inspect it before continuing.' >&2
+          exit 1
+      fi
+      php artisan storage:link || { echo 'Could not create the public storage link.' >&2; exit 1; }
+  fi
+  EXPECTED_PUBLIC_TARGET="$(realpath storage/app/public)" || exit 1
+  ACTUAL_PUBLIC_TARGET="$(readlink -f public/storage)" || exit 1
+  [[ "$ACTUAL_PUBLIC_TARGET" == "$EXPECTED_PUBLIC_TARGET" ]] || {
+      echo 'public/storage points to the wrong target; stop before testing public access.' >&2
+      exit 1
+  }
+  printf 'Public storage link verified: %s\n' "$ACTUAL_PUBLIC_TARGET"
+  ```
+
+- Point the archived app release at the restored database and media.
+- Verify the seeded database record and the public and private media hashes.
+- Test public media access only after confirming the `public/storage` target.
+- Confirm private media is denied to unauthenticated requests and available to an authorized user.
+- After verification, remove plaintext dumps and extracted files under the host's secure deletion policy. If a command fails, treat scratch files as plaintext before retrying.
 
 ## Restore exercise
 
