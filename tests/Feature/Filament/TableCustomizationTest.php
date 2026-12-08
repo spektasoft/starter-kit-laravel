@@ -24,7 +24,7 @@ class TableCustomizationTest extends TestCase
         parent::setUp();
 
         $this->admin = User::factory()->create();
-        config(['auth.super_users' => [$this->admin->email]]);
+        config(['auth.super_user_ids' => [$this->admin->id]]);
         $this->actingAs($this->admin);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         Filament::bootCurrentPanel();

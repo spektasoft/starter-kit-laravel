@@ -4,12 +4,16 @@ namespace Tests\Feature\Livewire\EditProfile;
 
 use App\Livewire\EditProfile\UpdatePasswordForm;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
 
 class UpdatePasswordFormTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_update_password_form_can_be_rendered(): void
     {
         /** @var User */
@@ -24,6 +28,7 @@ class UpdatePasswordFormTest extends TestCase
     {
         /** @var User */
         $user = User::factory()->create();
+        $token = $user->createToken('before-change')->plainTextToken;
         $this->actingAs($user);
 
         $testable = Livewire::test(UpdatePasswordForm::class);
@@ -37,6 +42,11 @@ class UpdatePasswordFormTest extends TestCase
         /** @var User */
         $freshUser = $user->fresh();
         $this->assertTrue(Hash::check('new-password', $freshUser->password));
+        $this->assertAuthenticatedAs($user, 'web');
+
+        Auth::forgetGuards();
+
+        $this->withToken($token)->getJson(route('api.v1.user'))->assertUnauthorized();
     }
 
     public function test_current_password_must_be_correct(): void

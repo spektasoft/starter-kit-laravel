@@ -9,9 +9,9 @@ use App\Models\Permission;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
-use Tests\TestCase;
+use Tests\Support\FilamentResourceTestCase;
 
-class ExportResourceTest extends TestCase
+class ExportResourceTest extends FilamentResourceTestCase
 {
     use RefreshDatabase;
 

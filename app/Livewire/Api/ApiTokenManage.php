@@ -6,6 +6,7 @@ use App\Concerns\CanUpdatePaginators;
 use App\Concerns\HasUser;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
+use App\Support\SecurityEvent;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -113,6 +114,8 @@ class ApiTokenManage extends Component implements HasActions, HasSchemas, HasTab
             $name,
             Jetstream::validPermissions($permissions)
         );
+
+        SecurityEvent::record('token.create', 'success', $this->user->id, 'token', SecurityEvent::identifier($token->accessToken->getKey()), $this->user->id, $token->accessToken->getConnection());
 
         $this->plainTextToken = explode('|', $token->plainTextToken, 2)[1];
 

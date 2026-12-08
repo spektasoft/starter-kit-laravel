@@ -2,21 +2,26 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Contracts\Jwt;
 use App\Models\User;
-use Exception;
+use App\Services\MfaLoginChallengeService;
+use App\Services\MfaLoginChallengeSigningConfigurationException;
+use App\Support\SecurityEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Throwable;
 
 class LoginController
 {
-    public function __invoke(Request $request, Jwt $jwt): JsonResponse
+    public function __invoke(Request $request): JsonResponse
     {
+        $user = null;
+
         try {
             $request->validate([
                 Fortify::username() => 'required',
@@ -55,32 +60,54 @@ class LoginController
                 // - User uses the 2FA trait
                 // - User has enabled 2FA (secret exists)
                 // - AND (Fortify doesn't require confirmation OR the user has confirmed)
-                return $this->twoFactorChallengeResponse($user, $jwt);
+                $response = $this->twoFactorChallengeResponse($user);
+                SecurityEvent::record('mfa.challenge.issue', 'success', null, 'user', $user->id);
+
+                return $response;
             }
 
             // If no 2FA challenge is required, create and return the token
-            $token = $user->createToken($device_name, ['*'])->plainTextToken;
+            $token = $user->createToken(
+                $device_name,
+                ['read'],
+                now()->addMinutes(config()->integer('api.login_token_lifetime')),
+            );
+
+            SecurityEvent::record('token.create', 'success', $user->id, 'token', SecurityEvent::identifier($token->accessToken->getKey()), $user->id, $token->accessToken->getConnection());
+            SecurityEvent::record('authentication.api', 'success', $user->id, 'user', $user->id, connection: $user->getConnection());
 
             return response()->json([
-                'token' => $token,
+                'token' => $token->plainTextToken,
             ]);
         } catch (ValidationException $e) {
+            SecurityEvent::record('authentication.api', 'failure', null, $user ? 'user' : null, $user?->id);
+
             return response()->json([
                 'errors' => $e->errors(),
             ], 422);
-        } catch (Exception $e) {
+        } catch (Throwable) {
+            SecurityEvent::record('authentication.api', 'failure', null, $user ? 'user' : null, $user?->id);
+
             return response()->json([
                 'errors' => ['An unexpected error occurred.'],
             ], 500);
         }
     }
 
-    private function twoFactorChallengeResponse(User $user, Jwt $jwt): JsonResponse
+    private function twoFactorChallengeResponse(User $user): JsonResponse
     {
-        $payload = [
-            'uid' => $user->getKey(),
-        ];
-        $loginId = $jwt->encode($payload);
+        try {
+            $loginId = app(MfaLoginChallengeService::class)->issue($user);
+        } catch (Throwable $exception) {
+            Log::error('API MFA challenge issuance failed.', [
+                'operation' => 'issue',
+                'category' => $exception instanceof MfaLoginChallengeSigningConfigurationException
+                    ? 'signing_configuration'
+                    : 'challenge_issuance',
+            ]);
+
+            throw $exception;
+        }
 
         return response()->json([
             'login_id' => $loginId,

@@ -47,7 +47,7 @@ class FilamentResourceSmokeTest extends TestCase
         parent::setUp();
 
         $this->admin = User::factory()->create();
-        config(['auth.super_users' => [$this->admin->email]]);
+        config(['auth.super_user_ids' => [$this->admin->id]]);
     }
 
     public function test_user_resource_list_page_renders_and_displays_record(): void

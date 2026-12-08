@@ -29,7 +29,7 @@ class VerifyEmail extends Component implements HasActions, HasForms
     public function mount(): void
     {
         if ($this->user->hasVerifiedEmail()) {
-            $this->redirectIntended(default: route('filament.admin.pages.dashboard', absolute: false));
+            $this->redirectIntended(default: route('home', absolute: false));
 
             return;
         }

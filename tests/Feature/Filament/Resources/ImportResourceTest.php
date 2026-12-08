@@ -10,9 +10,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Lang;
 use Livewire\Livewire;
-use Tests\TestCase;
+use Tests\Support\FilamentResourceTestCase;
 
-class ImportResourceTest extends TestCase
+class ImportResourceTest extends FilamentResourceTestCase
 {
     use RefreshDatabase;
 
@@ -40,14 +40,9 @@ class ImportResourceTest extends TestCase
             'completed_at' => now(),
         ]);
 
-        // Mock the trans_choice function for the importer column
-        // This is necessary because the resource uses trans_choice which might not be available
-        // or correctly configured in a feature test without a full application context.
-        Lang::shouldReceive('trans_choice')
-            ->with('page.resource.model_label', 1)
-            ->andReturn('Page');
+        $response = $this->get(ImportResource::getUrl('index'));
 
-        $this->get(ImportResource::getUrl('index'))
+        $response->assertSuccessful()
             ->assertSee('Page') // From importer column
             ->assertSee('import_test.csv')
             ->assertSee('150')
@@ -124,18 +119,16 @@ class ImportResourceTest extends TestCase
     {
         $user = User::factory()->create();
         $this->actingAs($user);
+        Lang::addLines(['product.resource.model_label' => 'Product'], app()->getLocale());
 
         Import::factory()->create([
             'user_id' => $user->id,
             'importer' => 'App\\Importers\\ProductImporter',
         ]);
 
-        // Mock the trans_choice function for the importer column
-        Lang::shouldReceive('trans_choice')
-            ->with('product.resource.model_label', 1)
-            ->andReturn('Product');
+        $response = $this->get(ImportResource::getUrl('index'));
 
-        $this->get(ImportResource::getUrl('index'))
+        $response->assertSuccessful()
             ->assertSee('Product');
     }
 }

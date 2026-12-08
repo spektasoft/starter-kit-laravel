@@ -15,19 +15,15 @@ class VerifyApiArtisan
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $url = $request->url();
+        $apiArtisan = boolval(config('api.artisan', false));
+        $environmentAllowsArtisan = app()->environment('local', 'testing');
 
-        if (str_contains($url, 'artisan')) {
-            $apiArtisan = boolval(config('api.artisan', false));
-            if (! $apiArtisan) {
-                $message = __('api.artisan_disabled');
+        if (! $apiArtisan || ! $environmentAllowsArtisan) {
+            $message = __('api.artisan_disabled');
 
-                return response()->json([
-                    'errors' => [$message],
-                ], Response::HTTP_METHOD_NOT_ALLOWED);
-            }
-
-            return $next($request);
+            return response()->json([
+                'errors' => [$message],
+            ], Response::HTTP_METHOD_NOT_ALLOWED);
         }
 
         return $next($request);

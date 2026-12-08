@@ -1,146 +1,53 @@
 # Starter Kit Laravel
 
-> **WARNING**: This starter kit is still in development. Do not use it in production.
+> **Warning:** This starter kit is still in development. Do not use it in production.
 
-## Universal Starter Kit
+A standalone Laravel starter kit that can also serve as a backend for [Starter Kit WebView Android](https://github.com/spektasoft/starter-kit-webview-android). It uses ULIDs and includes API authentication, email verification, an admin panel, and backup support.
 
-This starter kit is meant to be used with [Starter Kit WebView Android](https://github.com/spektasoft/starter-kit-webview-android).
+## Get started
 
-## Important Notice
+You’ll need PHP, Composer, Node.js, and npm installed.
 
-ULIDs are used as the default ID type.
+```sh
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+php artisan api-key:generate
+php artisan storage:link
+php artisan migrate
+php artisan seed:permissions
+composer run dev
+```
 
-## Local Development
+## Optional: use as an Android app backend
 
-1. Download this repository and extract it anywhere in your local environment.
+Connect both devices to the same network. Point `APP_URL` and `VITE_HOST` at the Laravel development machine. Set Sanctum to the frontend host and port, and CORS to its full origin:
 
-1. Install dependencies:
+```env
+APP_URL=http://192.168.1.10:8000
+VITE_HOST=192.168.1.10
+SANCTUM_STATEFUL_DOMAINS=192.168.1.20:8081
+CORS_ALLOWED_ORIGINS=http://192.168.1.20:8081
+```
 
-    ```
-    composer install
-    ```
+Replace these sample addresses with your server and frontend addresses. Then run:
 
-    ```
-    npm i
-    ```
+```sh
+composer run dev:host
+```
 
-1. Create the `.env` file:
+See [production transport and session security](docs/security/production-transport-and-session.md) for the CORS and session settings.
 
-    ```
-    cp .env.example .env
-    ```
+## Guides
 
-1. Assign Super User(s) by assigning `Fortify` username(s) (default to email) in `.env` file:
-
-    ```
-    AUTH_SUPER_USERS={FORTIFY_USERNAMES}
-    # Separated with a comma (,)
-    # Example: admin@example.com,su@example.com
-    ```
-
-1. Assign a backup email address to send backup result notifications:
-
-    ```
-    BACKUP_MAIL_TO_ADDRESS={EMAIL_ADDRESS}
-    ```
-
-1. Generate the `APP_KEY`:
-
-    ```
-    php artisan key:generate
-    ```
-
-1. Generate the `API_KEY`:
-
-    ```
-    php artisan api-key:generate
-    ```
-
-1. Create the symbolic link for storage:
-
-    ```
-    php artisan storage:link
-    ```
-
-1. Run the migration:
-
-    ```
-    php artisan migrate
-    ```
-
-1. Run the seeder to create custom permissions:
-
-    ```
-    php artisan seed:permissions
-    ```
-
-1. Run the app:
-
-    ```
-    composer run dev
-    ```
-
-To develop a universal app, follow the additional instructions below:
-
-1. Make sure that your devices are connected to the same network.
-
-1. Get your `IP Address`:
-
-    On Windows:
-
-    ```
-    ipconfig /all
-    ```
-
-1. In your `.env` file, use the URL with `IP Address` instead of `localhost`. Replace `IP Address` with your own:
-
-    ```
-    APP_URL={SERVER_IP_ADRESS_URL}
-    # Example: http://192.168.1.1:8000
-    ```
-
-    ```
-    SANCTUM_STATEFUL_DOMAINS={CLIENT_IP_ADDRESS_URL}
-    # Separated with a comma (,)
-    # Example: http://192.168.1.1:8081,http://192.168.1.2:8081
-    ```
-
-    ```
-    VITE_HOST={SERVER_IP_ADRESS}
-    # Example: 192.168.1.1 (without http)
-    ```
-
-    ```
-    SESSION_DOMAIN={SERVER_IP_ADRESS}
-    # Example: 192.168.1.1 (without http)
-    ```
-
-1. Run the app:
-
-    ```
-    composer run dev:host
-    ```
-
-## Applying Changes to Another Repository
-
-To apply changes from this repository to another Laravel project:
-
-1. Generate a diff file:
-
-    ```
-    git diff <COMMIT_HASH_FROM> <COMMIT_HASH_TO> > diff.patch
-    ```
-
-1. Apply the diff in the destination repository:
-
-    ```
-    git apply --reject diff.patch
-    ```
-
-## Upstream
-
-Apply any changes available from the Laravel [12.x branch](https://github.com/laravel/laravel/compare/aa0cf127fc365a56ee016867144ddffabc2290ae..13.x).
+- [Backups and restore](docs/operations/backups.md)
+- [Release deployment and recovery](docs/security/release-deployment-and-recovery.md)
+- [API authentication and account access](docs/security/api-authentication-and-access.md)
+- [MFA login challenges](docs/security/mfa-login-challenges.md)
+- [Security event logging](docs/security/security-event-logging.md)
+- [Security adoption and evidence](docs/security/security-adoption-and-evidence.md)
 
 ## License
 
-The starter kit is open-sourced software licensed under the [MIT license](LICENSE).
+This project is open-source software licensed under the [MIT license](LICENSE).

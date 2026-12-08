@@ -1,5 +1,14 @@
 <?php
 
+$environment = env('APP_ENV', 'production');
+$applicationUrl = (string) env('APP_URL', 'http://localhost');
+
+if ($environment === 'production'
+    && (parse_url($applicationUrl, PHP_URL_SCHEME) !== 'https' || ! parse_url($applicationUrl, PHP_URL_HOST))
+) {
+    throw new InvalidArgumentException('APP_URL must use HTTPS in production.');
+}
+
 return [
 
     /*
@@ -39,7 +48,7 @@ return [
     |
     */
 
-    'debug' => (bool) env('APP_DEBUG', false),
+    'debug' => $environment === 'production' ? false : (bool) env('APP_DEBUG', false),
 
     /*
     |--------------------------------------------------------------------------
@@ -52,7 +61,7 @@ return [
     |
     */
 
-    'url' => env('APP_URL', 'http://localhost'),
+    'url' => $applicationUrl,
 
     /*
     |--------------------------------------------------------------------------
@@ -84,7 +93,7 @@ return [
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 
-    'supported_locales' => explode(',', env('APP_SUPPORTED_LOCALES', 'en,id')),
+    'supported_locales' => explode(',', (string) env('APP_SUPPORTED_LOCALES', 'en,id')),
 
     /*
     |--------------------------------------------------------------------------

@@ -9,6 +9,7 @@ use Awcodes\Overlook\OverlookPlugin;
 use Awcodes\Overlook\Widgets\OverlookWidget;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Fortify\RecoveryCode;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Support\FilamentPanelTestCase;
@@ -19,10 +20,26 @@ class OverlookDashboardTest extends FilamentPanelTestCase
 
     public function test_admin_dashboard_loads_with_overlook_registered(): void
     {
-        $user = User::factory()->create();
+        $recoveryCode = RecoveryCode::generate();
+        $user = User::factory()->create([
+            'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
+            'two_factor_recovery_codes' => encrypt(json_encode([$recoveryCode], JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        config(['auth.super_user_ids' => [$user->id]]);
 
         $this->grantPermissions($user, ['view_any_page']);
-        $this->actingAs($user);
+        $cookieName = config()->string('session.cookie');
+        $passwordResponse = $this->post(route('login'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('two-factor.login'));
+        $value = $passwordResponse->getCookie($cookieName)?->getValue();
+        $this->assertIsString($value);
+        $mfaResponse = $this->withCookie($cookieName, $value)
+            ->post(route('two-factor.login.store'), ['recovery_code' => $recoveryCode])
+            ->assertRedirect();
+        $value = $mfaResponse->getCookie($cookieName)?->getValue();
+        $this->assertIsString($value);
+        $this->withCookie($cookieName, $value);
 
         $this->assertContains(
             OverlookWidget::class,

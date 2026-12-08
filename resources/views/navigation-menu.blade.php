@@ -77,7 +77,7 @@
                         {{ __('navigation-menu.menu.home') }}
                     </span>
                 </x-nav-link>
-                @auth
+                @if (\App\Models\User::auth()?->canAccessPanel(\Filament\Facades\Filament::getPanel('admin')))
                     <x-nav-link wire:navigate href="{{ \Filament\Pages\Dashboard::getUrl() }}" :icon="\Filament\Support\Facades\FilamentIcon::resolve(
                         'panels::pages.dashboard.navigation-item',
                     )">
@@ -85,7 +85,7 @@
                             {{ __('filament-panels::pages/dashboard.title') }}
                         </span>
                     </x-nav-link>
-                @endauth
+                @endif
                 @if (Laravel\Jetstream\Jetstream::hasTermsAndPrivacyPolicyFeature())
                     <x-menu-border />
                     <x-nav-link wire:navigate href="{{ route('terms.show') }}" :active="request()->routeIs('terms.show')"

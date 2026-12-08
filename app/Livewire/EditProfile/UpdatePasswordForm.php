@@ -3,6 +3,7 @@
 namespace App\Livewire\EditProfile;
 
 use App\Concerns\HasUser;
+use App\Support\AccountInput;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -12,7 +13,6 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Livewire\Component;
@@ -50,7 +50,7 @@ class UpdatePasswordForm extends Component implements HasActions, HasForms
                             ->password()
                             ->revealable()
                             ->required()
-                            ->rule(Password::default())
+                            ->rules(AccountInput::passwordRules())
                             ->same('password_confirmation')
                             ->validationAttribute(__('filament-panels::auth/pages/password-reset/reset-password.form.password.validation_attribute')),
                         TextInput::make('password_confirmation')

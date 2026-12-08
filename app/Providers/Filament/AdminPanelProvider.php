@@ -9,7 +9,7 @@ use App\Filament\Resources\Media\MediaResource;
 use App\Filament\Resources\Pages\PageResource;
 use App\Filament\Resources\Permissions\PermissionResource;
 use App\Filament\Resources\Users\UserResource;
-use App\Http\Middleware\EnsureEmailIsVerifiedWithFortify;
+use App\Http\Middleware\EnsurePanelMultiFactorAuthentication;
 use App\Http\Middleware\SetLocaleFromQueryAndSession;
 use Awcodes\Curator\CuratorPlugin;
 use Awcodes\Overlook\OverlookPlugin;
@@ -80,9 +80,9 @@ class AdminPanelProvider extends PanelProvider
                 SetLocaleFromQueryAndSession::class,
             ])
             ->authMiddleware([
-                EnsureEmailIsVerifiedWithFortify::class,
                 Authenticate::class,
-            ])
+                EnsurePanelMultiFactorAuthentication::class,
+            ], isPersistent: true)
             ->databaseNotifications(livewireComponent: DatabaseNotifications::class)
             ->navigationGroups([
                 NavigationGroup::make()

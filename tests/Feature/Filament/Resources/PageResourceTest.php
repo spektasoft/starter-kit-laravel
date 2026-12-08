@@ -17,9 +17,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
-use Tests\TestCase;
+use Tests\Support\FilamentResourceTestCase;
 
-class PageResourceTest extends TestCase
+class PageResourceTest extends FilamentResourceTestCase
 {
     use RefreshDatabase;
 

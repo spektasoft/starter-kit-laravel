@@ -50,5 +50,6 @@ class UpdateProfileInformationFormTest extends TestCase
         $freshUser = $user->fresh();
         $this->assertEquals('Test Name', $freshUser->name);
         $this->assertEquals('test@example.com', $freshUser->email);
+        $this->assertFalse($freshUser->hasVerifiedEmail());
     }
 }

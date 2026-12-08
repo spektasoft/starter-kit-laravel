@@ -2,17 +2,21 @@
 
 use App\Http\Middleware\EnsureEmailIsVerifiedWithFortify;
 use App\Http\Middleware\EnsureJsonRequest;
+use App\Http\Middleware\EnsurePanelMultiFactorAuthentication;
 use App\Http\Middleware\RobotsMiddleware;
 use App\Http\Middleware\SetDeviceFromHeader;
 use App\Http\Middleware\SetLocaleFromHeader;
 use App\Http\Middleware\SetLocaleFromQueryAndSession;
+use App\Http\Middleware\ValidateRegistrationUsername;
 use App\Http\Middleware\VerifyApiArtisan;
 use App\Http\Middleware\VerifyApiKey;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Spatie\Honeypot\ProtectAgainstSpam;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -28,7 +32,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SetLocaleFromHeader::class);
         $middleware->web(append: [
             SetLocaleFromQueryAndSession::class,
+            ValidateRegistrationUsername::class,
+            EnsurePanelMultiFactorAuthentication::class.':filament.exports.download,filament.imports.failed-rows.download',
         ]);
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsurePanelMultiFactorAuthentication::class);
         $middleware->statefulApi();
 
         $middleware->alias([
@@ -42,4 +49,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            if (! $request->is('api/v1/users', 'api/v1/users/*', 'api/v1/user', 'api/v1/user/can')) {
+                return $response;
+            }
+
+            $status = $response->getStatusCode();
+
+            return match (true) {
+                $status >= 500 => response()->json(['message' => 'Server Error.'], $status),
+                $status === 404 => response()->json(['message' => 'Not Found.'], $status),
+                default => $response,
+            };
+        });
     })->create();

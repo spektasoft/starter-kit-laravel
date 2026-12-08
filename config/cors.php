@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\CorsOriginAllowlist;
+
 return [
 
     /*
@@ -19,7 +21,10 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', '')),
+    'allowed_origins' => CorsOriginAllowlist::parse(
+        (string) env('CORS_ALLOWED_ORIGINS', ''),
+        env('APP_ENV', 'production') === 'production',
+    ),
 
     'allowed_origins_patterns' => [],
 

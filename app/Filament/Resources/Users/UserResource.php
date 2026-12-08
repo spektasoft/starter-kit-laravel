@@ -7,6 +7,7 @@ use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Models\User;
+use App\Support\AccountInput;
 use Awcodes\Curator\Components\Forms\CuratorPicker;
 use Awcodes\Curator\Components\Tables\CuratorColumn;
 use Filament\Actions\ActionGroup;
@@ -27,7 +28,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Laravel\Fortify\Fortify;
 use Laravel\Jetstream\Jetstream;
 
 class UserResource extends Resource
@@ -68,15 +68,19 @@ class UserResource extends Resource
                     Section::make([
                         TextInput::make('name')
                             ->label(__('Name'))
+                            ->maxLength(255)
                             ->required(),
                         TextInput::make('email')
                             ->label(__('Email'))
+                            ->type('email')
+                            ->rules(AccountInput::EMAIL_RULES)
                             ->required()
                             ->unique(ignoreRecord: true),
                         TextInput::make('password')
                             ->label(__('Password'))
                             ->password()
                             ->revealable()
+                            ->rules(['nullable', ...AccountInput::passwordRules()])
                             ->dehydrateStateUsing(fn (string $state): string => Hash::make($state))
                             ->dehydrated(fn (?string $state): bool => filled($state))
                             ->required(fn (string $operation): bool => $operation === 'create'),
@@ -222,7 +226,7 @@ class UserResource extends Resource
         $query = parent::getEloquentQuery()->where('id', '!=', User::auth()?->id);
 
         if (! User::auth()?->isSuperUser()) {
-            $query->whereNotIn(Fortify::username(), config('auth.super_users'));
+            $query->whereNotIn('id', User::superUserIds());
         }
 
         return $query;

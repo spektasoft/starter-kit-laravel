@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Auth;
 
+use App\Support\AccountInput;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -13,7 +14,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
 use Illuminate\Contracts\View\View;
-use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
 
 /**
@@ -57,7 +57,7 @@ class ResetPassword extends Component implements HasActions, HasForms
                             ->password()
                             ->revealable()
                             ->required()
-                            ->rule(Password::default())
+                            ->rules(AccountInput::passwordRules())
                             ->same('passwordConfirmation')
                             ->validationAttribute(__('filament-panels::auth/pages/password-reset/reset-password.form.password.validation_attribute'))
                             ->extraInputAttributes(['name' => 'password']),

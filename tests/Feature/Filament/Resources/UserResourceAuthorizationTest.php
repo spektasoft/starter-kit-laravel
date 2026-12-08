@@ -13,8 +13,8 @@ class UserResourceAuthorizationTest extends UserResourceTestCase
     public function test_super_users_are_not_listed_for_non_super_admin(): void
     {
         // setUp() user is a non-super-admin
-        config(['auth.super_users' => ['super@example.com']]);
-        $superUser = User::factory()->create(['email' => 'super@example.com']);
+        $superUser = User::factory()->create();
+        $this->configureSuperUserIds($superUser);
 
         Livewire::test(ListUsers::class)
             ->assertCanNotSeeTableRecords([$superUser]);
@@ -22,9 +22,9 @@ class UserResourceAuthorizationTest extends UserResourceTestCase
 
     public function test_super_users_are_listed_for_super_admin(): void
     {
-        config(['auth.super_users' => ['super1@example.com', 'super2@example.com']]);
-        $superAdmin = User::factory()->create(['email' => 'super1@example.com']);
-        $otherSuperUser = User::factory()->create(['email' => 'super2@example.com']);
+        $superAdmin = User::factory()->create();
+        $otherSuperUser = User::factory()->create();
+        $this->configureSuperUserIds($superAdmin, $otherSuperUser);
         $this->actingAs($superAdmin);
 
         $livewire = Livewire::test(ListUsers::class);
@@ -53,10 +53,8 @@ class UserResourceAuthorizationTest extends UserResourceTestCase
         $this->actingAs($regularUser);
 
         // Create a super user
-        /** @var array<?string> */
-        $config = config('auth.super_users');
-        $superUserEmail = $config[0] ?? 'superuser@example.com';
-        $superUser = User::factory()->create(['email' => $superUserEmail]);
+        $superUser = User::factory()->create();
+        $this->configureSuperUserIds($superUser);
 
         // Create another regular user
         $anotherRegularUser = User::factory()->create();
@@ -72,19 +70,16 @@ class UserResourceAuthorizationTest extends UserResourceTestCase
     public function test_eloquent_query_includes_super_users_if_authenticated_as_super_user(): void
     {
         // Authenticate as a super user
-        /** @var array<?string> */
-        $config = config('auth.super_users');
-        $superUserEmail = $config[0] ?? 'superuser@example.com';
-        $authenticatedSuperUser = User::factory()->create(['email' => $superUserEmail]);
+        $authenticatedSuperUser = User::factory()->create();
+        $this->configureSuperUserIds($authenticatedSuperUser);
         $this->actingAs($authenticatedSuperUser);
 
         // Create another super user
-        /** @var string|null */
-        $anotherSuperUserEmail = $config[1] ?? 'another_superuser@example.com';
-        $anotherSuperUser = User::factory()->create(['email' => $anotherSuperUserEmail]);
+        $anotherSuperUser = User::factory()->create();
 
         // Create a regular user
         $regularUser = User::factory()->create();
+        $this->configureSuperUserIds($authenticatedSuperUser, $anotherSuperUser);
 
         $query = UserResource::getEloquentQuery();
         $users = $query->get();

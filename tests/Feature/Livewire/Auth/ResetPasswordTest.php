@@ -6,7 +6,10 @@ use App\Livewire\Auth\ResetPassword;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword as NotificationsResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -92,9 +95,21 @@ class ResetPasswordTest extends TestCase
             $this->markTestSkipped('Password updates are not enabled.');
         }
 
+        config(['session.driver' => 'database', 'sanctum.stateful' => ['localhost']]);
         Notification::fake();
 
-        $user = User::factory()->create();
+        $rememberToken = Str::random(60);
+        $user = User::factory()->create(['remember_token' => $rememberToken]);
+        $token = $user->createToken('before-reset')->plainTextToken;
+        $sessionId = Str::random(40);
+        $sessionTable = config()->string('session.table');
+        $sessionKey = Auth::guard('web')->getName();
+        DB::table($sessionTable)->insert([
+            'id' => $sessionId,
+            'user_id' => $user->id,
+            'payload' => base64_encode(serialize([$sessionKey => $user->id])),
+            'last_activity' => now()->timestamp,
+        ]);
 
         $this->post('/forgot-password', [
             'email' => $user->email,
@@ -112,6 +127,17 @@ class ResetPasswordTest extends TestCase
 
             return true;
         });
+
+        Auth::forgetGuards();
+
+        $this->assertDatabaseMissing($sessionTable, ['id' => $sessionId]);
+        $this->assertNotSame($rememberToken, $user->refresh()->getRememberToken());
+        $this->withCredentials()->withCookie(config()->string('session.cookie'), $sessionId)
+            ->getJson(route('api.v1.user'), ['Origin' => 'http://localhost'])->assertUnauthorized();
+
+        Auth::forgetGuards();
+
+        $this->withToken($token)->getJson(route('api.v1.user'))->assertUnauthorized();
     }
 
     public function test_password_reset_fails_with_invalid_token(): void

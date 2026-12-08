@@ -3,6 +3,7 @@
 namespace App\Livewire\Auth;
 
 use App\Models\User;
+use App\Support\AccountInput;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -17,7 +18,6 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\HtmlString;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 use Laravel\Jetstream\Features;
 use Livewire\Component;
@@ -75,7 +75,7 @@ class Register extends Component implements HasActions, HasForms
                             ->revealable()
                             ->required()
                             ->autocomplete('new-password')
-                            ->rule(Password::default())
+                            ->rules(AccountInput::passwordRules())
                             ->dehydrateStateUsing(fn (string $state) => Hash::make($state))
                             ->same('passwordConfirmation')
                             ->validationAttribute(__('filament-panels::auth/pages/register.form.password.validation_attribute'))
